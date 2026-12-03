@@ -1,4 +1,4 @@
-// Headless DSP sanity test for Retro Verb RM.
+// Headless DSP sanity test for ReviVerb RM.
 // Renders an impulse through the processor at 48 kHz for each shaped /
 // normal program and checks, from 25 ms window RMS values measured
 // relative to the impulse:
