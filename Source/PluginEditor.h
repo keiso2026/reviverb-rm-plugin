@@ -36,14 +36,17 @@ private:
 };
 
 //==============================================================================
-// 7-segment LED readout: 8 text columns, each drawn digit by digit
+// 7-segment LED readout: text columns, each drawn digit by digit
 // from real segment patterns. Unlit segments stay faintly visible
 // (advice 3). One column can be highlighted (brighter digits plus an
 // underline) while its knob is being dragged (advice 2).
+// The main display uses 8 columns; the mix / output mini readouts in
+// the right strip reuse the same component with 1 column, a smaller
+// digit cap and a dimmer lit colour.
 class SevenSegmentDisplay final : public juce::Component
 {
 public:
-    static constexpr int numColumns = 8;
+    static constexpr int numColumns = 8; // storage capacity
 
     void setColumnText (int index, const juce::String& text)
     {
@@ -57,23 +60,40 @@ public:
     {
         if (highlighted != index) { highlighted = index; repaint(); }
     }
+    void setColumnCount (int count)
+    {
+        activeColumns = juce::jlimit (1, numColumns, count);
+        repaint();
+    }
+    void setMaxDigitHeight (float heightPx)
+    {
+        maxDigitHeight = heightPx;
+        repaint();
+    }
+    void setLitColour (juce::Colour colour)
+    {
+        baseColour = colour;
+        highlightColour = colour;
+        repaint();
+    }
 
     void paint (juce::Graphics& g) override
     {
         auto bounds = getLocalBounds().toFloat();
+        const float radius = juce::jmin (7.0f, bounds.getHeight() * 0.3f);
         // Dark red-black inset panel.
         juce::ColourGradient grad (juce::Colour (0xff200505), bounds.getX(), bounds.getY(),
                                    juce::Colour (0xff150303), bounds.getX(), bounds.getBottom(), false);
         g.setGradientFill (grad);
-        g.fillRoundedRectangle (bounds, 7.0f);
+        g.fillRoundedRectangle (bounds, radius);
         g.setColour (juce::Colours::black);
-        g.drawRoundedRectangle (bounds.reduced (0.5f), 7.0f, 1.0f);
+        g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
 
         const float width = bounds.getWidth();
-        for (int i = 0; i < numColumns; ++i)
+        for (int i = 0; i < activeColumns; ++i)
         {
-            const float colX = width * (float) i / (float) numColumns;
-            const float colW = width / (float) numColumns;
+            const float colX = width * (float) i / (float) activeColumns;
+            const float colW = width / (float) activeColumns;
             drawColumn (g, juce::Rectangle<float> (colX, 0.0f, colW, bounds.getHeight()),
                         texts[(size_t) i], i == highlighted);
         }
@@ -147,8 +167,7 @@ private:
     void drawColumn (juce::Graphics& g, juce::Rectangle<float> column,
                      const juce::String& text, bool isHighlighted)
     {
-        const juce::Colour litColour = isHighlighted ? juce::Colour (0xffff7a54)
-                                                     : juce::Colour (0xffff421f);
+        const juce::Colour litColour = isHighlighted ? highlightColour : baseColour;
         // Split the text into glyphs; a '.' belongs to the previous digit.
         struct Glyph { char c; bool dot; };
         juce::Array<Glyph> glyphs;
@@ -163,7 +182,7 @@ private:
         if (glyphs.isEmpty())
             return;
 
-        const float digitH = juce::jmin (column.getHeight() * 0.62f, 46.0f);
+        const float digitH = juce::jmin (column.getHeight() * 0.62f, maxDigitHeight);
         const float digitW = digitH * 0.56f;
         const float dotW = digitW * 0.38f;
         float totalW = 0.0f;
@@ -191,6 +210,10 @@ private:
 
     std::array<juce::String, numColumns> texts;
     int highlighted = -1;
+    int activeColumns = numColumns;
+    float maxDigitHeight = 46.0f;
+    juce::Colour baseColour { 0xffff421f };
+    juce::Colour highlightColour { 0xffff7a54 };
 };
 
 //==============================================================================
@@ -332,6 +355,7 @@ private:
     LedDot powerLed;
     std::array<juce::TextButton, 6> programButtons;
     SevenSegmentDisplay display;
+    SevenSegmentDisplay mixReadout, outputReadout; // right-strip mini readouts
     int lastKnownABSlot = -1;
     juce::StringArray userPresetNames;
     juce::String loadedUserPresetName; // empty when a factory preset is shown

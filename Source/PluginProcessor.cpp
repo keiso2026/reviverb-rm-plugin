@@ -272,7 +272,7 @@ void RetroVerbRmAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     // v1.1 fix: DSP parameter smoothing lengthened to 120 ms (was
     // 30-50 ms; fast knob moves used to produce a brief smeared
     // artefact). Gain-like parameters (Mix / Output / Bypass) keep
-    // their short smoothing, as in Retro Verb 480 v1.1.
+    // their short smoothing, as in ReviVerb 480 v1.1.
     smoothedDecay.reset (sampleRate, 0.12);
     smoothedHighDecay.reset (sampleRate, 0.12);
     smoothedLowDecay.reset (sampleRate, 0.12);

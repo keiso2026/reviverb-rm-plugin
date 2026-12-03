@@ -3,7 +3,7 @@
 #include "RmReverb.h"
 #include "ParameterSnapshot.h"
 
-// Retro Verb RM - digital reverb in the style of the classic AMS RMX16
+// ReviVerb RM - digital reverb in the style of the classic AMS RMX16
 // (sonic model only; the product name / GUI use neither "AMS" nor "RMX16").
 // Parameters (APVTS):
 //  bypass    bool, false=ON. ~40 ms crossfade, DSP always runs.

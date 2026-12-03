@@ -23,11 +23,19 @@ namespace
 //                    column centres are identical by construction.
 //                    Horizontal clearance between neighbouring knobs:
 //                    101 - 64 = 37 px minimum.
-//     right strip    mix knob y 170..234 (its centre 202 = display
-//                    centre (164+240)/2), label y 240..258;
+//     right strip    x 866..962 (96), everything centred on x 914.
+//                    mix readout x 870..958 (88), y 142..162 (20);
+//                    mix knob x 882..946, y 170..234 (its centre 202
+//                    = display centre (164+240)/2), label y 240..258;
 //                    output knob y 258..322 (same as the knob row),
-//                    label y 328..346. Knobs 64 wide centred in the
-//                    96-wide strip: x 882..946.
+//                    label y 328..346 (same as the knob labels);
+//                    output readout y 350..370 (the band between the
+//                    groups holds the mix label, so the output
+//                    readout sits below its own label instead).
+//                    Strip content y 142..370 inside y 100..376.
+//                    Main display digits are capped at 36.8 px high
+//                    (80% of the original 46 px cap); the mini
+//                    readouts draw 12.4 px digits in a dimmer red.
 //   version label    x 888..980, y 398..412 (below the panel, which
 //                    ends at 394; window bottom margin 8)
 constexpr int kWindowWidth  = 1000;
@@ -48,7 +56,7 @@ RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAud
     auto& apvts = audioProcessor.getValueTreeState();
 
     // --- Header: title, subtitle, preset, A/B, on/off ---
-    titleLabel.setText ("RETRO VERB", juce::dontSendNotification);
+    titleLabel.setText ("REVIVERB", juce::dontSendNotification);
     titleLabel.setFont (juce::FontOptions (26.0f, juce::Font::bold));
     titleLabel.setColour (juce::Label::textColourId, juce::Colour (0xfff2f2f2));
     titleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -150,7 +158,22 @@ RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAud
     updateProgramButtons();
 
     // --- 7-segment display ---
+    // Main digits at 80% of the original size (user request): the
+    // digit height cap drops from 46 px to 36.8 px. The panel and the
+    // column alignment with the knobs are unchanged.
+    display.setMaxDigitHeight (36.8f);
     addAndMakeVisible (display);
+
+    // Mini readouts for mix / output in the right strip: the same
+    // 7-segment component with one column, smaller digits and a
+    // dimmer lit colour, so they stay subtle next to the main display.
+    for (auto* readout : { &mixReadout, &outputReadout })
+    {
+        readout->setColumnCount (1);
+        readout->setMaxDigitHeight (15.0f);
+        readout->setLitColour (juce::Colour (0xffc23315));
+        addAndMakeVisible (*readout);
+    }
 
     // --- Knobs (labels below only; values live in the display) ---
     setupRotarySlider (decaySlider.slider, decaySlider.label, "decay");
@@ -289,6 +312,11 @@ void RetroVerbRmAudioProcessorEditor::updateDisplayValues()
     display.setColumnText (5, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::lowCutParameterID))));
     display.setColumnText (6, juce::String (raw (RetroVerbRmAudioProcessor::highCutParameterID) / 1000.0f, 1));
     display.setColumnText (7, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::widthParameterID))));
+    // Right-strip mini readouts: Mix as an integer (same style as the
+    // other percentages), Output in dB with one decimal.
+    mixReadout.setColumnText (0, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::mixParameterID))));
+    const float outDb = raw (RetroVerbRmAudioProcessor::outputParameterID);
+    outputReadout.setColumnText (0, juce::String (std::abs (outDb) < 0.05f ? 0.0f : outDb, 1));
 }
 
 //==============================================================================
@@ -463,8 +491,8 @@ void RetroVerbRmAudioProcessorEditor::paint (juce::Graphics& g)
 void RetroVerbRmAudioProcessorEditor::resized()
 {
     // Header (y 20..68).
-    titleLabel.setBounds (20, 18, 190, 36);
-    titleRmLabel.setBounds (210, 18, 64, 36);
+    titleLabel.setBounds (20, 18, 150, 36);
+    titleRmLabel.setBounds (170, 18, 64, 36);
     subtitleLabel.setBounds (21, 54, 320, 14);
     presetLabel.setBounds (556, 30, 46, 28);
     presetBox.setBounds (608, 30, 196, 28);
@@ -498,11 +526,18 @@ void RetroVerbRmAudioProcessorEditor::resized()
     placeKnob (highCutSlider, 6);
     placeKnob (widthSlider, 7);
 
-    // Right strip: mix centred on the display, output on the knob row.
+    // Right strip: both knobs keep their alignment (mix knob centred
+    // on the display height, output knob on the knob row) and each
+    // group gets a mini 7-segment readout (88 wide, centred on x 914
+    // like the knobs) in the free band next to it: above the mix
+    // knob, and below the output label - the band between the two
+    // groups is occupied by the mix label, so no readout fits there.
+    mixReadout.setBounds (870, 142, 88, 20);
     mixSlider.slider.setBounds (882, 170, kKnobSize, kKnobSize);
     mixSlider.label.setBounds (866, 240, 96, 18);
     outputSlider.slider.setBounds (882, 258, kKnobSize, kKnobSize);
     outputSlider.label.setBounds (866, 328, 96, 18);
+    outputReadout.setBounds (870, 350, 88, 20);
 
     versionLabel.setBounds (getWidth() - 112, getHeight() - 22, 92, 14);
 }
