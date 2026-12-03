@@ -1,6 +1,294 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+
+//==============================================================================
+// Hardware-style GUI helpers (v1.1 redesign, mockup v7 + advice 1-3).
+// The editor uses a custom LookAndFeel for the silver knobs and the
+// program push-buttons, and a custom component for the 7-segment LED
+// display. No DSP code is involved.
+
+// Small LED dot (used next to the on/off button).
+class LedDot final : public juce::Component
+{
+public:
+    void setLit (bool shouldBeLit)
+    {
+        if (lit != shouldBeLit) { lit = shouldBeLit; repaint(); }
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto bounds = getLocalBounds().toFloat().reduced (1.0f);
+        if (lit)
+        {
+            g.setColour (juce::Colour (0xffff4b33).withAlpha (0.35f));
+            g.fillEllipse (bounds.expanded (2.0f));
+            g.setColour (juce::Colour (0xffff4b33));
+        }
+        else
+        {
+            g.setColour (juce::Colour (0xff43454a));
+        }
+        g.fillEllipse (bounds);
+    }
+private:
+    bool lit = true;
+};
+
+//==============================================================================
+// 7-segment LED readout: 8 text columns, each drawn digit by digit
+// from real segment patterns. Unlit segments stay faintly visible
+// (advice 3). One column can be highlighted (brighter digits plus an
+// underline) while its knob is being dragged (advice 2).
+class SevenSegmentDisplay final : public juce::Component
+{
+public:
+    static constexpr int numColumns = 8;
+
+    void setColumnText (int index, const juce::String& text)
+    {
+        if (index >= 0 && index < numColumns && texts[(size_t) index] != text)
+        {
+            texts[(size_t) index] = text;
+            repaint();
+        }
+    }
+    void setHighlightedColumn (int index)
+    {
+        if (highlighted != index) { highlighted = index; repaint(); }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto bounds = getLocalBounds().toFloat();
+        // Dark red-black inset panel.
+        juce::ColourGradient grad (juce::Colour (0xff200505), bounds.getX(), bounds.getY(),
+                                   juce::Colour (0xff150303), bounds.getX(), bounds.getBottom(), false);
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (bounds, 7.0f);
+        g.setColour (juce::Colours::black);
+        g.drawRoundedRectangle (bounds.reduced (0.5f), 7.0f, 1.0f);
+
+        const float width = bounds.getWidth();
+        for (int i = 0; i < numColumns; ++i)
+        {
+            const float colX = width * (float) i / (float) numColumns;
+            const float colW = width / (float) numColumns;
+            drawColumn (g, juce::Rectangle<float> (colX, 0.0f, colW, bounds.getHeight()),
+                        texts[(size_t) i], i == highlighted);
+        }
+    }
+
+private:
+    // Segment bit order: A B C D E F G.
+    static int segmentMask (char c)
+    {
+        switch (c)
+        {
+            case '0': return 0b1111110;
+            case '1': return 0b0110000;
+            case '2': return 0b1101101;
+            case '3': return 0b1111001;
+            case '4': return 0b0110011;
+            case '5': return 0b1011011;
+            case '6': return 0b1011111;
+            case '7': return 0b1110000;
+            case '8': return 0b1111111;
+            case '9': return 0b1111011;
+            case '-': return 0b0000001;
+            default:  return 0;
+        }
+    }
+
+    static void drawSegment (juce::Graphics& g, juce::Rectangle<float> rect, bool on,
+                             juce::Colour litColour)
+    {
+        const float radius = rect.getHeight() * 0.5f;
+        if (on)
+        {
+            g.setColour (litColour.withAlpha (0.30f));
+            g.fillRoundedRectangle (rect.expanded (1.8f), radius + 1.8f);
+            g.setColour (litColour);
+            g.fillRoundedRectangle (rect, radius);
+        }
+        else
+        {
+            g.setColour (litColour.withAlpha (0.07f));
+            g.fillRoundedRectangle (rect, radius);
+        }
+    }
+
+    // Draws one digit (plus its decimal point) inside rect.
+    static void drawDigit (juce::Graphics& g, juce::Rectangle<float> rect, char c, bool dot,
+                           juce::Colour litColour)
+    {
+        const int mask = segmentMask (c);
+        const float x = rect.getX(), y = rect.getY();
+        const float w = rect.getWidth(), h = rect.getHeight();
+        const float t = juce::jmin (w * 0.24f, h * 0.13f); // segment thickness
+        const float midY = y + h * 0.5f;
+        auto horiz = [&] (float segY) { return juce::Rectangle<float> (x + t * 0.65f, segY, w - t * 1.3f, t); };
+        auto vertL = [&] (float segY) { return juce::Rectangle<float> (x, segY, t, h * 0.5f - t * 1.05f); };
+        auto vertR = [&] (float segY) { return juce::Rectangle<float> (x + w - t, segY, t, h * 0.5f - t * 1.05f); };
+        drawSegment (g, horiz (y),                 (mask & 0b1000000) != 0, litColour); // A
+        drawSegment (g, vertR (y + t * 0.6f),       (mask & 0b0100000) != 0, litColour); // B
+        drawSegment (g, vertR (midY + t * 0.55f),   (mask & 0b0010000) != 0, litColour); // C
+        drawSegment (g, horiz (y + h - t),          (mask & 0b0001000) != 0, litColour); // D
+        drawSegment (g, vertL (midY + t * 0.55f),   (mask & 0b0000100) != 0, litColour); // E
+        drawSegment (g, vertL (y + t * 0.6f),       (mask & 0b0000010) != 0, litColour); // F
+        drawSegment (g, horiz (midY - t * 0.5f),    (mask & 0b0000001) != 0, litColour); // G
+        if (dot)
+        {
+            g.setColour (litColour);
+            g.fillEllipse (x + w + t * 0.35f, y + h - t, t * 0.95f, t * 0.95f);
+        }
+    }
+
+    void drawColumn (juce::Graphics& g, juce::Rectangle<float> column,
+                     const juce::String& text, bool isHighlighted)
+    {
+        const juce::Colour litColour = isHighlighted ? juce::Colour (0xffff7a54)
+                                                     : juce::Colour (0xffff421f);
+        // Split the text into glyphs; a '.' belongs to the previous digit.
+        struct Glyph { char c; bool dot; };
+        juce::Array<Glyph> glyphs;
+        for (int i = 0; i < text.length(); ++i)
+        {
+            const char c = text[i];
+            if (c == '.' && glyphs.size() > 0)
+                glyphs.getReference (glyphs.size() - 1).dot = true;
+            else
+                glyphs.add ({ c, false });
+        }
+        if (glyphs.isEmpty())
+            return;
+
+        const float digitH = juce::jmin (column.getHeight() * 0.62f, 46.0f);
+        const float digitW = digitH * 0.56f;
+        const float dotW = digitW * 0.38f;
+        float totalW = 0.0f;
+        for (const auto& glyph : glyphs)
+            totalW += digitW + (glyph.dot ? dotW : 0.0f) + digitW * 0.18f;
+        totalW -= digitW * 0.18f;
+        // Scale down if a long value would overflow its column.
+        const float scale = juce::jmin (1.0f, (column.getWidth() - 8.0f) / juce::jmax (1.0f, totalW));
+        const float dw = digitW * scale, dh = digitH * scale;
+        float cursorX = column.getCentreX() - totalW * scale * 0.5f;
+        const float topY = column.getCentreY() - dh * 0.5f;
+        for (const auto& glyph : glyphs)
+        {
+            drawDigit (g, juce::Rectangle<float> (cursorX, topY, dw, dh), glyph.c, glyph.dot, litColour);
+            cursorX += dw + (glyph.dot ? dotW * scale : 0.0f) + dw * 0.18f;
+        }
+        if (isHighlighted)
+        {
+            const float underlineW = totalW * scale;
+            g.setColour (litColour);
+            g.fillRoundedRectangle (column.getCentreX() - underlineW * 0.5f,
+                                    column.getBottom() - 9.0f, underlineW, 3.0f, 1.5f);
+        }
+    }
+
+    std::array<juce::String, numColumns> texts;
+    int highlighted = -1;
+};
+
+//==============================================================================
+// LookAndFeel: silver rotary knobs, and the program push-buttons
+// (identified by componentID "programButton"): square black buttons
+// with an LED bar near the top; the selected one lights its LED red
+// and gets a one-shade-brighter background (advice 1). Everything else
+// falls back to LookAndFeel_V4.
+class HardwareLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
+                           juce::Slider&) override
+    {
+        auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
+        const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 2.0f;
+        const auto centre = bounds.getCentre();
+        const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+
+        // Dark rim, then the silver body with a radial gradient.
+        g.setColour (juce::Colour (0xff0a0a0b));
+        g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
+        juce::ColourGradient silver (juce::Colour (0xfff2f3f5), centre.x - radius * 0.35f, centre.y - radius * 0.4f,
+                                     juce::Colour (0xff6f7276), centre.x + radius * 0.45f, centre.y + radius * 0.55f, true);
+        g.setGradientFill (silver);
+        const float bodyR = radius - 1.5f;
+        g.fillEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
+        // Subtle top highlight.
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillEllipse (centre.x - bodyR * 0.62f, centre.y - bodyR * 0.78f, bodyR * 1.24f, bodyR * 0.6f);
+
+        // Dark pointer line.
+        const auto dir = juce::Point<float> (std::sin (angle), -std::cos (angle));
+        const auto p1 = centre + dir * (bodyR * 0.22f);
+        const auto p2 = centre + dir * (bodyR * 0.84f);
+        g.setColour (juce::Colour (0xff17181a));
+        g.drawLine (juce::Line<float> (p1, p2), 3.0f);
+        g.fillEllipse (p2.x - 1.5f, p2.y - 1.5f, 3.0f, 3.0f);
+    }
+
+    void drawButtonBackground (juce::Graphics& g, juce::Button& button,
+                               const juce::Colour& backgroundColour,
+                               bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override
+    {
+        if (button.getComponentID() != "programButton")
+        {
+            LookAndFeel_V4::drawButtonBackground (g, button, backgroundColour,
+                                                  shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+            return;
+        }
+        auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
+        const bool selected = button.getToggleState();
+        juce::ColourGradient grad (selected ? juce::Colour (0xff3a3b40) : juce::Colour (0xff2a2b2f),
+                                   bounds.getX(), bounds.getY(),
+                                   selected ? juce::Colour (0xff232427) : juce::Colour (0xff17181a),
+                                   bounds.getX(), bounds.getBottom(), false);
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (bounds, 6.0f);
+        g.setColour (juce::Colours::black);
+        g.drawRoundedRectangle (bounds, 6.0f, 1.0f);
+
+        // LED bar near the top, centred.
+        auto led = juce::Rectangle<float> (bounds.getCentreX() - 13.0f, bounds.getY() + 8.0f, 26.0f, 5.0f);
+        if (selected)
+        {
+            g.setColour (juce::Colour (0xffff4a30).withAlpha (0.35f));
+            g.fillRoundedRectangle (led.expanded (2.0f), 3.5f);
+            g.setColour (juce::Colour (0xffff4a30));
+        }
+        else
+        {
+            g.setColour (juce::Colour (0xff43454a));
+        }
+        g.fillRoundedRectangle (led, 2.5f);
+    }
+
+    void drawButtonText (juce::Graphics& g, juce::TextButton& button,
+                         bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override
+    {
+        if (button.getComponentID() != "programButton")
+        {
+            LookAndFeel_V4::drawButtonText (g, button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+            return;
+        }
+        // Program names sit at the bottom of the square button.
+        auto font = juce::Font (juce::FontOptions (14.0f, button.getToggleState() ? juce::Font::bold : juce::Font::plain));
+        g.setFont (font);
+        g.setColour (button.findColour (button.getToggleState() ? juce::TextButton::textColourOnId
+                                                                : juce::TextButton::textColourOffId));
+        auto textArea = button.getLocalBounds();
+        textArea.removeFromBottom (7);
+        textArea = textArea.removeFromBottom (20);
+        g.drawText (button.getButtonText(), textArea, juce::Justification::centred, false);
+    }
+};
+
+//==============================================================================
 class RetroVerbRmAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -10,20 +298,52 @@ public:
     void resized() override;
 private:
     void timerCallback() override;
-    void setupRotarySlider (juce::Slider& slider, juce::Label& label,
-                            const juce::String& name, int textBoxWidth, int textBoxHeight);
+    void setupRotarySlider (juce::Slider& slider, juce::Label& label, const juce::String& name);
+
+    // Preset menu (v1.1): one ComboBox holds the factory presets
+    // (IDs 1-5), a separator, the user presets (IDs 1000+, shown as
+    // "User: <name>"), another separator, and the Save / Delete
+    // operations (IDs 9001 / 9002). It is therefore NOT attached to
+    // the preset parameter; selections are handled in code.
+    void rebuildPresetMenu();
+    void restorePresetSelection();
+    void showSaveUserPresetDialog();
+    void confirmOverwriteUserPreset (const juce::String& name);
+    void showDeleteUserPresetMenu();
+    void confirmDeleteUserPreset (const juce::String& name);
+
+    void updateABButtons();
+    void updateProgramButtons();
+    void updateDisplayValues();
+    void setProgramIndex (int index);
+    void setBypassFromPowerButton();
+
+    static constexpr int saveUserPresetItemId   = 9001;
+    static constexpr int deleteUserPresetItemId = 9002;
+    static constexpr int firstUserPresetItemId  = 1000;
+
     RetroVerbRmAudioProcessor& audioProcessor;
-    juce::Label titleLabel, programLabel, presetLabel, versionLabel;
-    juce::ComboBox programBox, presetBox;
-    juce::ToggleButton powerToggle { "ON" };
+    HardwareLookAndFeel hardwareLookAndFeel;
+
+    juce::Label titleLabel, titleRmLabel, subtitleLabel, presetLabel, versionLabel;
+    juce::ComboBox presetBox;
+    juce::TextButton abButtonA { "A" }, abButtonB { "B" };
+    juce::TextButton powerButton { "on/off" };
+    LedDot powerLed;
+    std::array<juce::TextButton, 6> programButtons;
+    SevenSegmentDisplay display;
+    int lastKnownABSlot = -1;
+    juce::StringArray userPresetNames;
+    juce::String loadedUserPresetName; // empty when a factory preset is shown
+    std::unique_ptr<juce::AlertWindow> alertWindow;
     struct SliderWithLabel { juce::Slider slider; juce::Label label; };
-    SliderWithLabel decaySlider, preDelaySlider, highDecaySlider, lowDecaySlider,
+    // Display column order: decay, pre-delay, filter lo (Low Decay),
+    // filter hi (High Decay), diffusion, lo cut, hi cut, width.
+    SliderWithLabel decaySlider, preDelaySlider, lowDecaySlider, highDecaySlider,
                     diffusionSlider, lowCutSlider, highCutSlider, widthSlider, mixSlider, outputSlider;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     std::unique_ptr<SliderAttachment> decayAttachment, preDelayAttachment, highDecayAttachment,
                                       lowDecayAttachment, diffusionAttachment, lowCutAttachment,
                                       highCutAttachment, widthAttachment, mixAttachment, outputAttachment;
-    std::unique_ptr<ComboBoxAttachment> programAttachment, presetAttachment;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RetroVerbRmAudioProcessorEditor)
 };

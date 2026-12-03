@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "RmReverb.h"
+#include "ParameterSnapshot.h"
 
 // Retro Verb RM - digital reverb in the style of the classic AMS RMX16
 // (sonic model only; the product name / GUI use neither "AMS" nor "RMX16").
@@ -18,11 +19,17 @@
 //  lowCut    20..500 Hz (log), default 60. Input highpass.
 //  highCut   4000..20000 Hz (log), default 14000. Wet output lowpass.
 //  width     0..100 %, default 100.
-//  mix       0..100 %, default 30.
+//  mix       0..100 %, default 100 (v1.1; the user uses sends, not
+//            inserts. Was 30 in v1.0.0).
 //  output    -24..+12 dB, default 0.
 //  preset    choice Init/80s Drum NonLin/Ambience Foley/Reverse Swell/
 //            Big Hall 84. Changing it sets program + listed parameters
 //            (lastPreset pattern, never applied on state load).
+// User presets (v1.1): named snapshots saved as JSON files, shown in
+//            the editor's preset menu as "User: <name>" (see
+//            ParameterSnapshot.h). A/B comparison (v1.1): two
+//            snapshots auto-kept while editing, persisted in the DAW
+//            state. Both exclude the preset selector itself.
 class RetroVerbRmAudioProcessor final : public juce::AudioProcessor
 {
 public:
@@ -47,6 +54,29 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
     juce::AudioProcessorValueTreeState& getValueTreeState() { return apvts; }
+    RmReverb& getReverb() { return reverb; }
+
+    // --- Parameter snapshots (user presets + A/B; message thread) ---
+    // Captures / applies the plain values of every parameter except
+    // the factory preset selector.
+    rvrm::ParameterSnapshot captureParameterSnapshot();
+    void applyParameterSnapshot (const rvrm::ParameterSnapshot& snapshot);
+
+    // --- A/B comparison ---
+    // Switching slots auto-keeps the current edits in the outgoing
+    // slot; an uninitialised incoming slot starts as a copy of the
+    // current settings, an initialised one is applied.
+    int getActiveABSlot() const { return activeABSlot; }
+    void setActiveABSlot (int slot);
+    const rvrm::ParameterSnapshot& getABSlot (int slot) const
+    { return slot == 1 ? abSlotB : abSlotA; }
+
+    // --- User presets (file IO; message thread only) ---
+    juce::StringArray getUserPresetNames() const { return rvrm::listUserPresetNames(); }
+    bool userPresetExists (const juce::String& name) const { return rvrm::userPresetExists (name); }
+    bool saveUserPreset (const juce::String& name);
+    bool loadUserPreset (const juce::String& name);
+    bool deleteUserPreset (const juce::String& name) { return rvrm::deleteUserPreset (name); }
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static constexpr const char* bypassParameterID    = "bypass";
     static constexpr const char* programParameterID   = "program";
@@ -80,12 +110,34 @@ private:
     std::atomic<float>* presetParameter = nullptr;
     int lastPreset = -1;
 
+    // A/B slots (message-thread owned; the audio thread never reads
+    // them - switching applies values through the parameters).
+    rvrm::ParameterSnapshot abSlotA, abSlotB;
+    int activeABSlot = 0;
+
     RmReverb reverb;
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> preDelayLine;
     juce::dsp::StateVariableTPTFilter<float> lowCutFilterL, lowCutFilterR;
     juce::dsp::StateVariableTPTFilter<float> highCutFilterL, highCutFilterR;
 
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedPreDelayMs;
+    // Pre-Delay dual-tap crossfade (v1.1 fix): the delay time itself
+    // is never smoothed (that pitch-bends the signal). When the target
+    // changes by more than ~1.5 ms, the old tap and the new tap are
+    // crossfaded over 90 ms with both taps held static.
+    float preDelayActiveMs = 10.0f;   // current static tap (not fading)
+    float preDelayFadeFromMs = 10.0f, preDelayFadeToMs = 10.0f;
+    bool preDelayFading = false;
+    int preDelayFadePos = 0, preDelayFadeLength = 1;
+
+    // Program-change wet fade (v1.1 fix): when the Program parameter
+    // changes, the wet signal dips to zero over 50 ms, the tank
+    // tuning is switched at the bottom, then it fades back in over
+    // 50 ms. dspProgram is the tuning actually loaded in the reverb.
+    int dspProgram = 1, pendingProgram = 1;
+    int wetFadePhase = 0; // 0 = idle, 1 = fading out, 2 = fading in
+    int wetFadePos = 0, wetFadeLength = 1;
+    float wetFadeGain = 1.0f, wetFadeStartGain = 1.0f;
+
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> smoothedDecay, smoothedHighDecay, smoothedLowDecay;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> smoothedLowCut, smoothedHighCut;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDiffusion, smoothedWidth, smoothedMix, smoothedOutputGain, smoothedBypassGain;

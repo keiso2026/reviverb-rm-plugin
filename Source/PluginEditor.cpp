@@ -1,184 +1,508 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-// Layout (window 680x380, padding 16 -> inner 648x348, y 16..364):
-//   title            y 16..46   (30)
-//   gap 6
-//   selector row     y 52..80   (28): Program label 64 + combo 170,
-//                        gap 12, Preset label 56 + combo 190,
-//                        ON toggle 76 on the right (rest is slack)
-//   gap 10
-//   row A            y 90..240  (150): Decay column 200 wide on the left
-//                        (its text box is the LED-style numeric seconds
-//                        display), gap 12, then Mix / Output / Width,
-//                        3 x 145 wide (each: label 20 + slider 130)
-//   gap 6
-//   row B            y 246..344 (98): Pre-Delay / High Decay / Low Decay /
-//                        Diffusion / Low Cut / High Cut, 6 x 108 wide
-//                        (6*108 = 648 exactly; each: label 18 + slider 80)
-//   version label    y 364..378, right-aligned, in the bottom strip below
-//                        the content area (ends 344), so it can never
-//                        overlap a knob.
+namespace
+{
+// Layout (window 1000 x 420), all numbers verified by arithmetic:
+//   outer padding 20 -> content x 20..980 (960), y 20..400
+//   header           y 20..68 (48): title + subtitle on the left;
+//                    right cluster (from the right): LED 14 + power
+//                    button 52 + gap 12 + B 36 + gap 6 + A 36 + gap 14
+//                    + preset box 196 + gap 6 + preset label 46 = 418,
+//                    leaving 960 - 418 = 542 for the title (needs ~274)
+//   panel            x 20..980, y 82..394 (960 x 312), fill #19191b
+//   panel content    x 38..962 (924), y 100..376 (276)
+//     main area      x 38..850 (812); right strip x 866..962 (96),
+//                    gap 16; 812 + 16 + 96 = 924
+//     program buttons y 100..150 (50): 6 x 127 + 5 x 10 gap = 812
+//     display        y 164..240 (76), x 38..850; 8 columns, edges at
+//                    i * 812 / 8 (widths alternate 101/102, sum 812)
+//     knob row       y 258..346: knobs 64 (y 258..322), gap 6,
+//                    labels 18 (y 328..346); each knob is centred in
+//                    its display column, so knob centres and display
+//                    column centres are identical by construction.
+//                    Horizontal clearance between neighbouring knobs:
+//                    101 - 64 = 37 px minimum.
+//     right strip    mix knob y 170..234 (its centre 202 = display
+//                    centre (164+240)/2), label y 240..258;
+//                    output knob y 258..322 (same as the knob row),
+//                    label y 328..346. Knobs 64 wide centred in the
+//                    96-wide strip: x 882..946.
+//   version label    x 888..980, y 398..412 (below the panel, which
+//                    ends at 394; window bottom margin 8)
+constexpr int kWindowWidth  = 1000;
+constexpr int kWindowHeight = 420;
+const juce::Rectangle<int> kPanelBounds { 20, 82, 960, 312 };
+const juce::Rectangle<int> kStripBounds { 866, 100, 96, 276 };
+constexpr int kMainX = 38, kMainWidth = 812;
+constexpr int kKnobSize = 64;
+
+int columnStart (int i) { return kMainX + (i * kMainWidth) / 8; }
+int columnEnd (int i)   { return kMainX + ((i + 1) * kMainWidth) / 8; }
+} // namespace
+
 RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p)
 {
+    setLookAndFeel (&hardwareLookAndFeel);
     auto& apvts = audioProcessor.getValueTreeState();
 
-    titleLabel.setText ("Retro Verb RM", juce::dontSendNotification);
-    titleLabel.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-    titleLabel.setColour (juce::Label::textColourId, juce::Colours::whitesmoke);
-    titleLabel.setJustificationType (juce::Justification::centred);
+    // --- Header: title, subtitle, preset, A/B, on/off ---
+    titleLabel.setText ("RETRO VERB", juce::dontSendNotification);
+    titleLabel.setFont (juce::FontOptions (26.0f, juce::Font::bold));
+    titleLabel.setColour (juce::Label::textColourId, juce::Colour (0xfff2f2f2));
+    titleLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (titleLabel);
 
-    programLabel.setText ("Program", juce::dontSendNotification);
-    programLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
-    programLabel.setJustificationType (juce::Justification::centredRight);
-    addAndMakeVisible (programLabel);
-    for (const auto& name : { "Ambience", "Room", "Hall", "Plate", "NonLin", "Reverse" })
-        programBox.addItem (name, programBox.getNumItems() + 1);
-    addAndMakeVisible (programBox);
-    programAttachment = std::make_unique<ComboBoxAttachment> (apvts, RetroVerbRmAudioProcessor::programParameterID, programBox);
+    titleRmLabel.setText ("RM", juce::dontSendNotification);
+    titleRmLabel.setFont (juce::FontOptions (26.0f, juce::Font::bold));
+    titleRmLabel.setColour (juce::Label::textColourId, juce::Colour (0xffe53224));
+    titleRmLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (titleRmLabel);
 
-    presetLabel.setText ("Preset", juce::dontSendNotification);
-    presetLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
+    subtitleLabel.setText ("DIGITAL REVERBERATION SYSTEM", juce::dontSendNotification);
+    {
+        auto font = juce::Font (juce::FontOptions (10.0f));
+        font.setExtraKerningFactor (0.32f);
+        subtitleLabel.setFont (font);
+    }
+    subtitleLabel.setColour (juce::Label::textColourId, juce::Colour (0xff6d7076));
+    subtitleLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (subtitleLabel);
+
+    presetLabel.setText ("preset", juce::dontSendNotification);
+    presetLabel.setFont (juce::FontOptions (12.0f));
+    presetLabel.setColour (juce::Label::textColourId, juce::Colour (0xff9a9da2));
     presetLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (presetLabel);
-    presetBox.addItem ("Init", 1);
-    presetBox.addItem ("80s Drum NonLin", 2);
-    presetBox.addItem ("Ambience Foley", 3);
-    presetBox.addItem ("Reverse Swell", 4);
-    presetBox.addItem ("Big Hall 84", 5);
-    addAndMakeVisible (presetBox);
-    presetAttachment = std::make_unique<ComboBoxAttachment> (apvts, RetroVerbRmAudioProcessor::presetParameterID, presetBox);
 
-    powerToggle.setColour (juce::ToggleButton::textColourId, juce::Colours::whitesmoke);
-    powerToggle.setColour (juce::ToggleButton::tickColourId, juce::Colour (0xff4da3ff));
-    const bool effectOn = apvts.getRawParameterValue (RetroVerbRmAudioProcessor::bypassParameterID)->load() < 0.5f;
-    powerToggle.setToggleState (effectOn, juce::dontSendNotification);
-    powerToggle.onClick = [this]
+    presetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff26272b));
+    presetBox.setColour (juce::ComboBox::textColourId, juce::Colours::whitesmoke);
+    presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
+    presetBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3a3b3f));
+    addAndMakeVisible (presetBox);
+    rebuildPresetMenu();
+    presetBox.onChange = [this]
     {
-        const bool on = powerToggle.getToggleState();
-        if (auto* param = audioProcessor.getValueTreeState().getParameter (RetroVerbRmAudioProcessor::bypassParameterID))
+        const int id = presetBox.getSelectedId();
+        if (id >= 1 && id <= 5)
         {
-            param->beginChangeGesture();
-            param->setValueNotifyingHost (param->convertTo0to1 (on ? 0.0f : 1.0f));
-            param->endChangeGesture();
+            loadedUserPresetName.clear();
+            if (auto* param = audioProcessor.getValueTreeState().getParameter (RetroVerbRmAudioProcessor::presetParameterID))
+            {
+                param->beginChangeGesture();
+                param->setValueNotifyingHost (param->convertTo0to1 ((float) (id - 1)));
+                param->endChangeGesture();
+            }
+        }
+        else if (id >= firstUserPresetItemId && id - firstUserPresetItemId < userPresetNames.size())
+        {
+            const auto name = userPresetNames[id - firstUserPresetItemId];
+            if (audioProcessor.loadUserPreset (name))
+                loadedUserPresetName = name;
+            else
+                rebuildPresetMenu(); // file vanished; refresh the list
+        }
+        else if (id == saveUserPresetItemId)
+        {
+            showSaveUserPresetDialog();
+        }
+        else if (id == deleteUserPresetItemId)
+        {
+            showDeleteUserPresetMenu();
         }
     };
-    addAndMakeVisible (powerToggle);
 
-    setupRotarySlider (decaySlider.slider, decaySlider.label, "Decay", 90, 20);
-    // LED-style numeric seconds display: the Decay slider's text box is
-    // styled like the hardware's numeric readout (dark background,
-    // green monospace-style digits).
-    decaySlider.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0a140a));
-    decaySlider.slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xff7dff8a));
-    decaySlider.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff2a3a2a));
-    setupRotarySlider (mixSlider.slider, mixSlider.label, "Mix", 84, 20);
-    setupRotarySlider (outputSlider.slider, outputSlider.label, "Output", 84, 20);
-    setupRotarySlider (widthSlider.slider, widthSlider.label, "Width", 84, 20);
-    setupRotarySlider (preDelaySlider.slider, preDelaySlider.label, "Pre-Delay", 78, 16);
-    setupRotarySlider (highDecaySlider.slider, highDecaySlider.label, "High Decay", 78, 16);
-    setupRotarySlider (lowDecaySlider.slider, lowDecaySlider.label, "Low Decay", 78, 16);
-    setupRotarySlider (diffusionSlider.slider, diffusionSlider.label, "Diffusion", 78, 16);
-    setupRotarySlider (lowCutSlider.slider, lowCutSlider.label, "Low Cut", 78, 16);
-    setupRotarySlider (highCutSlider.slider, highCutSlider.label, "High Cut", 78, 16);
+    // A/B comparison (v1.1): two buttons, one per slot; switching
+    // auto-keeps the outgoing side's edits (processor semantics).
+    for (auto* button : { &abButtonA, &abButtonB })
+    {
+        button->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff26272b));
+        addAndMakeVisible (*button);
+    }
+    abButtonA.onClick = [this] { audioProcessor.setActiveABSlot (0); updateABButtons(); };
+    abButtonB.onClick = [this] { audioProcessor.setActiveABSlot (1); updateABButtons(); };
+    updateABButtons();
+
+    // On/off: a small button plus the red LED dot. The bypass
+    // parameter stays the single source of truth (false = ON).
+    powerButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff26272b));
+    powerButton.setColour (juce::TextButton::textColourOffId, juce::Colour (0xff9a9da2));
+    powerButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff9a9da2));
+    powerButton.onClick = [this] { setBypassFromPowerButton(); };
+    addAndMakeVisible (powerButton);
+    powerLed.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (powerLed);
+
+    // --- Program push-buttons (replace the old Program ComboBox) ---
+    static const char* programNames[6] = { "ambience", "room", "hall", "plate", "nonlin", "reverse" };
+    for (int i = 0; i < 6; ++i)
+    {
+        auto& button = programButtons[(size_t) i];
+        button.setButtonText (programNames[i]);
+        button.setComponentID ("programButton");
+        button.setColour (juce::TextButton::textColourOffId, juce::Colour (0xffe8e8e8));
+        button.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+        button.setClickingTogglesState (false);
+        button.onClick = [this, i] { setProgramIndex (i); };
+        addAndMakeVisible (button);
+    }
+    updateProgramButtons();
+
+    // --- 7-segment display ---
+    addAndMakeVisible (display);
+
+    // --- Knobs (labels below only; values live in the display) ---
+    setupRotarySlider (decaySlider.slider, decaySlider.label, "decay");
+    setupRotarySlider (preDelaySlider.slider, preDelaySlider.label, "pre-delay");
+    setupRotarySlider (lowDecaySlider.slider, lowDecaySlider.label, "filter lo");
+    setupRotarySlider (highDecaySlider.slider, highDecaySlider.label, "filter hi");
+    setupRotarySlider (diffusionSlider.slider, diffusionSlider.label, "diffusion");
+    setupRotarySlider (lowCutSlider.slider, lowCutSlider.label, "lo cut");
+    setupRotarySlider (highCutSlider.slider, highCutSlider.label, "hi cut");
+    setupRotarySlider (widthSlider.slider, widthSlider.label, "width");
+    setupRotarySlider (mixSlider.slider, mixSlider.label, "mix");
+    setupRotarySlider (outputSlider.slider, outputSlider.label, "output");
 
     decayAttachment     = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::decayParameterID, decaySlider.slider);
-    mixAttachment       = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::mixParameterID, mixSlider.slider);
-    outputAttachment    = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::outputParameterID, outputSlider.slider);
-    widthAttachment     = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::widthParameterID, widthSlider.slider);
     preDelayAttachment  = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::preDelayParameterID, preDelaySlider.slider);
-    highDecayAttachment = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::highDecayParameterID, highDecaySlider.slider);
     lowDecayAttachment  = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::lowDecayParameterID, lowDecaySlider.slider);
+    highDecayAttachment = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::highDecayParameterID, highDecaySlider.slider);
     diffusionAttachment = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::diffusionParameterID, diffusionSlider.slider);
     lowCutAttachment    = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::lowCutParameterID, lowCutSlider.slider);
     highCutAttachment   = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::highCutParameterID, highCutSlider.slider);
+    widthAttachment     = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::widthParameterID, widthSlider.slider);
+    mixAttachment       = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::mixParameterID, mixSlider.slider);
+    outputAttachment    = std::make_unique<SliderAttachment> (apvts, RetroVerbRmAudioProcessor::outputParameterID, outputSlider.slider);
+
+    // Highlight the display column above the knob being dragged.
+    auto watchDrag = [this] (juce::Slider& slider, int column)
+    {
+        slider.onDragStart = [this, column] { display.setHighlightedColumn (column); };
+        slider.onDragEnd   = [this] { display.setHighlightedColumn (-1); };
+    };
+    watchDrag (decaySlider.slider, 0);
+    watchDrag (preDelaySlider.slider, 1);
+    watchDrag (lowDecaySlider.slider, 2);
+    watchDrag (highDecaySlider.slider, 3);
+    watchDrag (diffusionSlider.slider, 4);
+    watchDrag (lowCutSlider.slider, 5);
+    watchDrag (highCutSlider.slider, 6);
+    watchDrag (widthSlider.slider, 7);
 
     // Version from the project definition (CMake project VERSION via
     // ProjectInfo), never hard-coded separately.
     versionLabel.setText ("v" + juce::String (ProjectInfo::versionString), juce::dontSendNotification);
     versionLabel.setFont (juce::FontOptions (11.0f));
     versionLabel.setJustificationType (juce::Justification::bottomRight);
-    versionLabel.setColour (juce::Label::textColourId, juce::Colours::grey);
+    versionLabel.setColour (juce::Label::textColourId, juce::Colour (0xff7a7d83));
     addAndMakeVisible (versionLabel);
 
-    setSize (680, 380);
+    updateDisplayValues();
+    setSize (kWindowWidth, kWindowHeight);
     startTimerHz (10);
 }
-RetroVerbRmAudioProcessorEditor::~RetroVerbRmAudioProcessorEditor() { stopTimer(); }
+
+RetroVerbRmAudioProcessorEditor::~RetroVerbRmAudioProcessorEditor()
+{
+    stopTimer();
+    setLookAndFeel (nullptr);
+}
 
 void RetroVerbRmAudioProcessorEditor::setupRotarySlider (juce::Slider& slider, juce::Label& label,
-                                                         const juce::String& name, int textBoxWidth, int textBoxHeight)
+                                                         const juce::String& name)
 {
     slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, textBoxWidth, textBoxHeight);
-    slider.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xff4da3ff));
-    slider.setColour (juce::Slider::rotarySliderOutlineColourId, juce::Colour (0xff3a3a3a));
-    slider.setColour (juce::Slider::thumbColourId, juce::Colours::whitesmoke);
-    slider.setColour (juce::Slider::textBoxTextColourId, juce::Colours::lightgrey);
+    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     addAndMakeVisible (slider);
     label.setText (name, juce::dontSendNotification);
-    label.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
+    label.setFont (juce::FontOptions (12.0f));
+    label.setColour (juce::Label::textColourId, juce::Colour (0xffe8e8e8));
     label.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (label);
+}
+
+//==============================================================================
+// Program / power / A/B / display state
+
+void RetroVerbRmAudioProcessorEditor::setProgramIndex (int index)
+{
+    if (auto* param = audioProcessor.getValueTreeState().getParameter (RetroVerbRmAudioProcessor::programParameterID))
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 ((float) index));
+        param->endChangeGesture();
+    }
+    updateProgramButtons();
+}
+
+void RetroVerbRmAudioProcessorEditor::updateProgramButtons()
+{
+    const int index = juce::jlimit (0, 5, (int) std::lround (
+        audioProcessor.getValueTreeState().getRawParameterValue (
+            RetroVerbRmAudioProcessor::programParameterID)->load()));
+    for (int i = 0; i < 6; ++i)
+        programButtons[(size_t) i].setToggleState (i == index, juce::dontSendNotification);
+}
+
+void RetroVerbRmAudioProcessorEditor::setBypassFromPowerButton()
+{
+    const bool effectOn = audioProcessor.getValueTreeState()
+        .getRawParameterValue (RetroVerbRmAudioProcessor::bypassParameterID)->load() < 0.5f;
+    if (auto* param = audioProcessor.getValueTreeState().getParameter (RetroVerbRmAudioProcessor::bypassParameterID))
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 (effectOn ? 1.0f : 0.0f));
+        param->endChangeGesture();
+    }
+}
+
+void RetroVerbRmAudioProcessorEditor::updateABButtons()
+{
+    const int active = audioProcessor.getActiveABSlot();
+    if (active == lastKnownABSlot)
+        return;
+    lastKnownABSlot = active;
+    auto style = [] (juce::TextButton& button, bool isActive)
+    {
+        button.setColour (juce::TextButton::buttonColourId,
+                          isActive ? juce::Colour (0xff571f16) : juce::Colour (0xff26272b));
+        button.setColour (juce::TextButton::textColourOffId,
+                          isActive ? juce::Colours::white : juce::Colour (0xff9a9da2));
+        button.setColour (juce::TextButton::textColourOnId,
+                          isActive ? juce::Colours::white : juce::Colour (0xff9a9da2));
+    };
+    style (abButtonA, active == 0);
+    style (abButtonB, active == 1);
+}
+
+void RetroVerbRmAudioProcessorEditor::updateDisplayValues()
+{
+    auto& apvts = audioProcessor.getValueTreeState();
+    auto raw = [&apvts] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
+    const float decay = raw (RetroVerbRmAudioProcessor::decayParameterID);
+    display.setColumnText (0, decay < 10.0f ? juce::String (decay, 2) : juce::String (decay, 1));
+    display.setColumnText (1, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::preDelayParameterID))));
+    display.setColumnText (2, juce::String (raw (RetroVerbRmAudioProcessor::lowDecayParameterID), 1));
+    display.setColumnText (3, juce::String (raw (RetroVerbRmAudioProcessor::highDecayParameterID) / 1000.0f, 1));
+    display.setColumnText (4, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::diffusionParameterID))));
+    display.setColumnText (5, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::lowCutParameterID))));
+    display.setColumnText (6, juce::String (raw (RetroVerbRmAudioProcessor::highCutParameterID) / 1000.0f, 1));
+    display.setColumnText (7, juce::String ((int) std::lround (raw (RetroVerbRmAudioProcessor::widthParameterID))));
+}
+
+//==============================================================================
+// Preset menu: factory presets + user presets + Save / Delete (v1.1)
+
+void RetroVerbRmAudioProcessorEditor::rebuildPresetMenu()
+{
+    userPresetNames = audioProcessor.getUserPresetNames();
+
+    presetBox.clear (juce::dontSendNotification);
+    presetBox.addItem ("Init", 1);
+    presetBox.addItem ("80s Drum NonLin", 2);
+    presetBox.addItem ("Ambience Foley", 3);
+    presetBox.addItem ("Reverse Swell", 4);
+    presetBox.addItem ("Big Hall 84", 5);
+    if (userPresetNames.size() > 0)
+    {
+        presetBox.addSeparator();
+        for (int i = 0; i < userPresetNames.size(); ++i)
+            presetBox.addItem ("User: " + userPresetNames[i], firstUserPresetItemId + i);
+    }
+    presetBox.addSeparator();
+    presetBox.addItem ("Save as User Preset...", saveUserPresetItemId);
+    presetBox.addItem ("Delete User Preset...", deleteUserPresetItemId);
+    presetBox.setItemEnabled (deleteUserPresetItemId, userPresetNames.size() > 0);
+
+    restorePresetSelection();
+}
+
+void RetroVerbRmAudioProcessorEditor::restorePresetSelection()
+{
+    const int userIndex = userPresetNames.indexOf (loadedUserPresetName);
+    if (loadedUserPresetName.isNotEmpty() && userIndex >= 0)
+    {
+        presetBox.setSelectedId (firstUserPresetItemId + userIndex, juce::dontSendNotification);
+    }
+    else
+    {
+        loadedUserPresetName.clear();
+        const int factoryIndex = (int) audioProcessor.getValueTreeState()
+            .getRawParameterValue (RetroVerbRmAudioProcessor::presetParameterID)->load();
+        presetBox.setSelectedId (juce::jlimit (0, 4, factoryIndex) + 1, juce::dontSendNotification);
+    }
+}
+
+void RetroVerbRmAudioProcessorEditor::showSaveUserPresetDialog()
+{
+    alertWindow = std::make_unique<juce::AlertWindow> (
+        "Save User Preset", "Enter a name for the current settings:",
+        juce::AlertWindow::NoIcon);
+    alertWindow->addTextEditor ("name", "");
+    alertWindow->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    alertWindow->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    auto* aw = alertWindow.get();
+    aw->enterModalState (true, juce::ModalCallbackFunction::create (
+        [this, aw] (int result)
+        {
+            const auto name = aw->getTextEditorContents ("name").trim();
+            alertWindow.reset();
+            if (result == 1 && name.isNotEmpty())
+            {
+                if (audioProcessor.userPresetExists (name))
+                    confirmOverwriteUserPreset (name);
+                else if (audioProcessor.saveUserPreset (name))
+                {
+                    loadedUserPresetName = rvrm::sanitiseUserPresetName (name);
+                    rebuildPresetMenu();
+                }
+                else
+                    restorePresetSelection();
+            }
+            else
+            {
+                restorePresetSelection();
+            }
+        }), false);
+}
+
+void RetroVerbRmAudioProcessorEditor::confirmOverwriteUserPreset (const juce::String& name)
+{
+    alertWindow = std::make_unique<juce::AlertWindow> (
+        "Overwrite User Preset",
+        "A user preset named \"" + name + "\" already exists. Overwrite it?",
+        juce::AlertWindow::QuestionIcon);
+    alertWindow->addButton ("Overwrite", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    alertWindow->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    auto* aw = alertWindow.get();
+    aw->enterModalState (true, juce::ModalCallbackFunction::create (
+        [this, name] (int result)
+        {
+            alertWindow.reset();
+            if (result == 1 && audioProcessor.saveUserPreset (name))
+            {
+                loadedUserPresetName = rvrm::sanitiseUserPresetName (name);
+                rebuildPresetMenu();
+            }
+            else
+            {
+                restorePresetSelection();
+            }
+        }), false);
+}
+
+void RetroVerbRmAudioProcessorEditor::showDeleteUserPresetMenu()
+{
+    const auto names = audioProcessor.getUserPresetNames();
+    if (names.size() == 0)
+    {
+        restorePresetSelection();
+        return;
+    }
+    juce::PopupMenu menu;
+    for (int i = 0; i < names.size(); ++i)
+        menu.addItem (firstUserPresetItemId + i, "User: " + names[i]);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetBox),
+        [this, names] (int result)
+        {
+            if (result >= firstUserPresetItemId
+                && result - firstUserPresetItemId < names.size())
+                confirmDeleteUserPreset (names[result - firstUserPresetItemId]);
+            else
+                restorePresetSelection();
+        });
+}
+
+void RetroVerbRmAudioProcessorEditor::confirmDeleteUserPreset (const juce::String& name)
+{
+    alertWindow = std::make_unique<juce::AlertWindow> (
+        "Delete User Preset",
+        "Delete the user preset \"" + name + "\"?",
+        juce::AlertWindow::QuestionIcon);
+    alertWindow->addButton ("Delete", 1);
+    alertWindow->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    auto* aw = alertWindow.get();
+    aw->enterModalState (true, juce::ModalCallbackFunction::create (
+        [this, name] (int result)
+        {
+            alertWindow.reset();
+            if (result == 1)
+            {
+                audioProcessor.deleteUserPreset (name);
+                if (loadedUserPresetName == name)
+                    loadedUserPresetName.clear();
+                rebuildPresetMenu();
+            }
+            else
+            {
+                restorePresetSelection();
+            }
+        }), false);
 }
 
 void RetroVerbRmAudioProcessorEditor::timerCallback()
 {
     const bool effectOn = audioProcessor.getValueTreeState()
         .getRawParameterValue (RetroVerbRmAudioProcessor::bypassParameterID)->load() < 0.5f;
-    if (powerToggle.getToggleState() != effectOn)
-        powerToggle.setToggleState (effectOn, juce::dontSendNotification);
+    powerLed.setLit (effectOn);
+    updateABButtons();
+    updateProgramButtons();
+    updateDisplayValues();
 }
 
-void RetroVerbRmAudioProcessorEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colour (0xff202024)); }
+void RetroVerbRmAudioProcessorEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colour (0xff101011));
+    g.setColour (juce::Colour (0xff19191b));
+    g.fillRoundedRectangle (kPanelBounds.toFloat(), 8.0f);
+    g.setColour (juce::Colour (0xff131315));
+    g.fillRoundedRectangle (kStripBounds.toFloat(), 6.0f);
+}
 
 void RetroVerbRmAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (16); // 648 x 348, y 16..364
+    // Header (y 20..68).
+    titleLabel.setBounds (20, 18, 190, 36);
+    titleRmLabel.setBounds (210, 18, 64, 36);
+    subtitleLabel.setBounds (21, 54, 320, 14);
+    presetLabel.setBounds (556, 30, 46, 28);
+    presetBox.setBounds (608, 30, 196, 28);
+    abButtonA.setBounds (818, 30, 36, 28);
+    abButtonB.setBounds (860, 30, 36, 28);
+    powerButton.setBounds (908, 30, 52, 28);
+    powerLed.setBounds (966, 37, 14, 14);
 
-    titleLabel.setBounds (area.removeFromTop (30));
-    area.removeFromTop (6);
+    // Program buttons (y 100..150): 6 x 127 + 5 x 10 = 812.
+    for (int i = 0; i < 6; ++i)
+        programButtons[(size_t) i].setBounds (kMainX + i * (127 + 10), 100, 127, 50);
 
-    auto selectorRow = area.removeFromTop (28);
-    powerToggle.setBounds (selectorRow.removeFromRight (76));
-    programLabel.setBounds (selectorRow.removeFromLeft (64));
-    selectorRow.removeFromLeft (6);
-    programBox.setBounds (selectorRow.removeFromLeft (170));
-    selectorRow.removeFromLeft (12);
-    presetLabel.setBounds (selectorRow.removeFromLeft (56));
-    selectorRow.removeFromLeft (6);
-    presetBox.setBounds (selectorRow.removeFromLeft (190));
-    area.removeFromTop (10);
+    // Display (y 164..240).
+    display.setBounds (kMainX, 164, kMainWidth, 76);
 
-    // Row A (150 high): Decay 200 wide, then 3 knobs across the remaining 436.
-    auto rowA = area.removeFromTop (150);
+    // Knob row (y 258..346): knob centred in its display column,
+    // label directly below the knob.
+    auto placeKnob = [] (SliderWithLabel& item, int columnIndex)
     {
-        auto column = rowA.removeFromLeft (200);
-        decaySlider.label.setBounds (column.removeFromTop (20));
-        decaySlider.slider.setBounds (column.removeFromTop (130));
-    }
-    rowA.removeFromLeft (12);
-    const int knobWidthA = rowA.getWidth() / 3; // 436 / 3 = 145
-    for (auto* item : { &mixSlider, &outputSlider, &widthSlider })
-    {
-        auto column = rowA.removeFromLeft (knobWidthA);
-        item->label.setBounds (column.removeFromTop (20));
-        item->slider.setBounds (column.removeFromTop (130));
-    }
-    area.removeFromTop (6);
+        const int colW = columnEnd (columnIndex) - columnStart (columnIndex);
+        const int knobX = columnStart (columnIndex) + (colW - kKnobSize) / 2;
+        item.slider.setBounds (knobX, 258, kKnobSize, kKnobSize);
+        item.label.setBounds (columnStart (columnIndex), 328, colW, 18);
+    };
+    placeKnob (decaySlider, 0);
+    placeKnob (preDelaySlider, 1);
+    placeKnob (lowDecaySlider, 2);
+    placeKnob (highDecaySlider, 3);
+    placeKnob (diffusionSlider, 4);
+    placeKnob (lowCutSlider, 5);
+    placeKnob (highCutSlider, 6);
+    placeKnob (widthSlider, 7);
 
-    // Row B (98 high): 6 knobs across the full width (6 x 108 = 648).
-    auto rowB = area.removeFromTop (98);
-    const int knobWidthB = rowB.getWidth() / 6; // 648 / 6 = 108
-    for (auto* item : { &preDelaySlider, &highDecaySlider, &lowDecaySlider, &diffusionSlider, &lowCutSlider, &highCutSlider })
-    {
-        auto column = rowB.removeFromLeft (knobWidthB);
-        item->label.setBounds (column.removeFromTop (18));
-        item->slider.setBounds (column.removeFromTop (80));
-    }
+    // Right strip: mix centred on the display, output on the knob row.
+    mixSlider.slider.setBounds (882, 170, kKnobSize, kKnobSize);
+    mixSlider.label.setBounds (866, 240, 96, 18);
+    outputSlider.slider.setBounds (882, 258, kKnobSize, kKnobSize);
+    outputSlider.label.setBounds (866, 328, 96, 18);
 
-    // Bottom-right strip below the content area (content ends at y 344).
-    versionLabel.setBounds (getWidth() - 8 - 70, getHeight() - 16, 70, 14);
+    versionLabel.setBounds (getWidth() - 112, getHeight() - 22, 92, 14);
 }
