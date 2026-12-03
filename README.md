@@ -1,10 +1,10 @@
-# Retro Verb RM ― デジタルリバーブ
+# ReviVerb RM ― デジタルリバーブ
 
-JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）を目指したエフェクトプラグインです。Retro Verb シリーズの1つです。
+JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）を目指したエフェクトプラグインです。ReviVerb シリーズの1つです。
 
 ## このプラグインについて
 
-- **名前**: Retro Verb RM（メーカー名: keiso、プラグインコード: RVRM）
+- **名前**: ReviVerb RM（メーカー名: keiso、プラグインコード: RVRM）
 - **形式**: VST3 と AU（Audio Unit）の両方をビルドします（＋ Standalone）
 - **対応チャンネル**: モノラル入力／ステレオ入力対応、出力はステレオ
 - **動作環境**: macOS 10.13（High Sierra）以降（Intel Mac）／ macOS 11（Big Sur）以降（Apple Silicon Mac）。ユニバーサルバイナリです。最低バージョンはビルド設定で 10.13 に固定しています（`CMAKE_OSX_DEPLOYMENT_TARGET=10.13`）
@@ -17,7 +17,7 @@ JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）
 - **Reverse**: 尾がピークに向けて膨らんでから切れるプログラム。Decay は膨らむ長さです
 - **Ambience**: 初期反射だけで空間の気配を付けるプログラム。目立つ尾は残りません
 
-モジュレーション（コーラス）はノブにせず内部の微量のみにしています。これは Retro Verb 224（Chorus ノブが看板）との差別化です。
+モジュレーション（コーラス）はノブにせず内部の微量のみにしています。これは ReviVerb 224（Chorus ノブが看板）との差別化です。
 
 ## 画面（v1.1.0〜）
 
@@ -26,7 +26,7 @@ JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）
 - 上段：タイトルと preset メニュー、A/B ボタン、on/off（赤 LED）
 - Program はディスプレイ上の6つの四角いボタン（LED 内蔵、選択中は LED が赤く点灯しボタンも少し明るくなります）
 - ディスプレイ：8項目の値を本物の 7 セグメント LED で表示（消えているセグメントもうっすら見えます）。各値の真下に対応するノブが並び、ノブを回している間はその値が明るくなって下線が出ます
-- ノブは全部同じ大きさの銀色ノブで、ラベルはノブの下だけに表示。mix と output は右端の列に分かれています
+- ノブは全部同じ大きさの銀色ノブで、ラベルはノブの下だけに表示。mix と output は右端の列に分かれていて、それぞれに小さく控えめな 7 セグメント表示（mix は %、output は dB）も付いています
 
 ## 商標について
 
@@ -73,7 +73,7 @@ Preset メニューの下段に、自分の設定を名前を付けて保存で�
 - **呼び出し**: 保存したプリセットは同じメニューに「User: 名前」と表示されます（工場プリセットの下、区切り線の下）
 - **削除**: Preset メニュー →「Delete User Preset...」→ 名前を選んで確認
 - 保存されるのは Preset の選択自体を除く全パラメーターです
-- 保存先はユーザーのアプリケーションデータフォルダ内の `keiso/Retro Verb RM/User Presets`（1プリセット＝1つの JSON ファイル）で、DAW を再起動しても残ります
+- 保存先はユーザーのアプリケーションデータフォルダ内の `keiso/ReviVerb RM/User Presets`（1プリセット＝1つの JSON ファイル）で、DAW を再起動しても残ります
 
 ## A/B 比較（v1.1.0〜）
 
@@ -110,15 +110,15 @@ Copyright (C) 2026 keiso
 1. Actions タブで完了した実行（run）を開きます
 2. ページ下部の **Artifacts** から `RetroVerbRM-macOS` をダウンロードします（要GitHubログイン）
 3. zip を展開すると、中に次の2つが入っています
-   - `Retro Verb RM.vst3`
-   - `Retro Verb RM.component`
+   - `ReviVerb RM.vst3`
+   - `ReviVerb RM.component`
 
 ### 3. Mac にインストールする
 
 | ファイル | コピー先 |
 |---|---|
-| `Retro Verb RM.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
-| `Retro Verb RM.component` | `~/Library/Audio/Plug-Ins/Components/` |
+| `ReviVerb RM.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+| `ReviVerb RM.component` | `~/Library/Audio/Plug-Ins/Components/` |
 
 すでに古い版が入っている場合は、先に古い版を削除してからコピーしてください。
 
@@ -127,14 +127,14 @@ Copyright (C) 2026 keiso
 ターミナルで次の2行を実行してください。
 
 ```sh
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Retro Verb RM.vst3"
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Retro Verb RM.component"
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"ReviVerb RM.vst3"
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"ReviVerb RM.component"
 ```
 
 ### 5. DAW で確認する
 
 1. Studio One などの DAW を起動します（起動時にスキャンされます）。すでに起動していた場合はプラグインの再スキャンを実行してください
-2. エフェクト一覧に **Retro Verb RM**（keiso 製）が表示されれば成功です
+2. エフェクト一覧に **ReviVerb RM**（keiso 製）が表示されれば成功です
 3. ドラムで NonLin のゲート感、Reverse の膨らみ、Ambience の空間の付き方、ON/OFF でプチノイズが出ないかを確認してください
 
 ## プロジェクト構成
@@ -156,6 +156,18 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Retro Verb R
 ```
 
 ## 修正履歴
+
+### v1.1.0 の試用を受けた調整（2026-12-03、バージョンは v1.1.0 のまま・ソースのみ）
+
+- ノブとパラメーターの接続を全10個測定で確認（異常なし。Program ごとに Decay の上限でクランプされる範囲ではノブを回しても変化しないのは仕様通り）
+- mix と output に小さな 7 セグメント表示を追加（控えめな明るさで mix は %、output は dB を表示）
+- メインディスプレイの数字を約 80% の大きさに縮小
+
+### 製品名の変更（2026-12-03、バージョンは v1.1.0 のまま・ソースのみ）
+
+- シリーズ名を「Retro Verb」から「ReviVerb」に変更（同名に近い既存製品があるため）。本製品も「Retro Verb RM」から **ReviVerb RM** に改名しました
+- プラグインコード（RVRM）とバンドル ID は変更していないので、DAW での認識はこれまで通りです
+- ユーザープリセットの保存先も `keiso/ReviVerb RM/User Presets` に変更しました（旧フォルダからの移行処理はありません）
 
 ### v1.1.0（2026-12-03、ソースのみ・Mac ビルドは後日）
 

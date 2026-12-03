@@ -1,19 +1,23 @@
-# Retro Verb RM - Specification v1.1
+# ReviVerb RM - Specification v1.1
 
 Status: v1.0 confirmed by user on 2026-12-02 ("recommended plan", with
 the product name changed from "Retro Verb RMX16" to "Retro Verb RM" at
 the user's request, because using "RMX16" verbatim in the title was
 judged too close to the original product name). v1.0.0 built and
 uploaded 2026-12-03. v1.1.0 (section 10) implemented in source on
-2026-12-03; GitHub upload / Mac build not yet done.
+2026-12-03 and Mac-built the same day. On 2026-12-03 the user renamed
+the whole series from "Retro Verb" to "ReviVerb" (existing products
+use similar names), so this product is now "ReviVerb RM"; the rename
+is applied in source only (version stays 1.1.0; plugin code, bundle
+ID and state format unchanged).
 Date: 2026-12-02 (v1.1 additions 2026-12-03)
 
 ## 1. Basic Information
-- Name: Retro Verb RM
-- Series: Retro Verb (reverb series, separate from the Simple series)
-  - Other members: Retro Verb 224 (code RV24, confirmed 2026-12-02,
-    build scheduled 2026-12-03), Retro Verb 480 (code RV48, planned),
-    Retro Verb QRS (code RVQR, planned)
+- Name: ReviVerb RM
+- Series: ReviVerb (reverb series, separate from the Simple series;
+  called "Retro Verb" until the 2026-12-03 rename)
+  - Other members: ReviVerb 224 (code RV24), ReviVerb 480
+    (code RV48), ReviVerb QR (code RVQR)
 - Type: Digital reverb effect (AMS RMX16 type). The product name and
   GUI do not use "AMS" or "RMX16" (trademark); AMS RMX16 is the sonic
   model only, mentioned only in this internal specification.
@@ -42,13 +46,13 @@ Date: 2026-12-02 (v1.1 additions 2026-12-03)
     the source with almost no audible tail (for Foley, dialogue,
     percussion).
 - Overall character: clearer outline and shorter, more controlled tails
-  than Retro Verb 224; the tail sits in the mix with its shape intact
+  than ReviVerb 224; the tail sits in the mix with its shape intact
   rather than washing lushly. An acoustically accurate large hall is
   NOT a goal.
 - Operation follows the hardware: select a program, then adjust mainly
   Decay plus filters.
 
-Difference from Retro Verb 224: the 224 is darker, its tail moves with
+Difference from ReviVerb 224: the 224 is darker, its tail moves with
 exposed chorus modulation, and every program decays naturally. This
 plugin has no chorus knob (modulation is internal and minimal only),
 is slightly brighter, and its identity is the envelope-shaped programs
@@ -122,8 +126,9 @@ MIDI Learn.
 - Big Hall 84: Hall / Decay 5.0 s / Low Decay 1.3 x
 
 ## 7. GUI
-- Title: "Retro Verb RM" only (no developer name, no "AMS", no
-  "RMX16"). "RM" in red (#e53224); subtitle "DIGITAL REVERBERATION
+- Title: "ReviVerb RM" only (no developer name, no "AMS", no
+  "RMX16"). Header shows "REVIVERB" in white with "RM" in red
+  (#e53224); subtitle "DIGITAL REVERBERATION
   SYSTEM" in small letterspaced grey under the title.
 - v1.0 layout (superseded, see below): 680 x 380, Program ComboBox,
   knob rows, LED-styled Decay text box.
@@ -149,13 +154,21 @@ MIDI Learn.
     (filter hi), Diffusion, Low Cut, High Cut, Width - each centred
     exactly over its knob. While a knob is dragged, its column is
     brighter and underlined (advice 2, via drag start/end).
+    Digit height is capped at 36.8 px (80% of the original 46 px
+    cap; the user found the original digits too large - section 11).
+    Panel size and column alignment are unchanged.
   - Knobs: 8 uniform small (64 px) silver knobs (custom LookAndFeel
     radial-gradient body, dark pointer), labels ONLY under the
     knobs (decay, pre-delay, filter lo, filter hi, diffusion,
     lo cut, hi cut, width); no text boxes, no display labels.
   - Right strip (#131315): mix knob centred on the display height,
     output knob aligned with the knob row; same silver style,
-    labels under (mix, output).
+    labels under (mix, output). Each also has a mini 7-segment
+    readout (same component, one column, ~12 px digits in a dimmer
+    red #c23315; Mix as an integer %, Output in dB with one
+    decimal): above the mix knob (y 142..162) and below the output
+    label (y 350..370) - the band between the two groups holds the
+    mix label, so no readout fits there (section 11).
   - Version label: small grey, bottom-right, from the project
     version definition, as before.
   - Layout budget (verified arithmetically): outer padding 20 ->
@@ -167,12 +180,17 @@ MIDI Learn.
     the edges i * 812 / 8, so centres align exactly; knob-to-knob
     clearance >= 37 px. Vertical: buttons 100..150, display
     164..240, knobs 258..322, labels 328..346, panel content ends
-    376. Version label y 398..412. No overflow.
+    376. Right strip content y 142..370 (mix readout 142..162,
+    output readout 350..370) inside the strip's y 100..376, all
+    centred on x 914. Version label y 398..412. No overflow.
 
 ## 8. Confirmed decisions (2026-12-02)
-1. Name is Retro Verb RM, code RVRM. The user changed the name from
-   "Retro Verb RMX16" because using "RMX16" verbatim in the title was
-   judged too close; "AMS" is also not used in the product name / GUI.
+1. Name is ReviVerb RM, code RVRM. History: the user first changed
+   the name from "Retro Verb RMX16" to "Retro Verb RM" because using
+   "RMX16" verbatim in the title was judged too close; on 2026-12-03
+   the series name changed from "Retro Verb" to "ReviVerb" (existing
+   products use similar names), giving "ReviVerb RM". "AMS" is not
+   used in the product name / GUI.
 2. Programs are the 6 listed in section 4 (not the full 18).
 3. No Chorus knob; modulation is internal and minimal only.
 4. No Echo / Delay / Freeze in v1.0.
@@ -200,8 +218,8 @@ MIDI Learn.
   Only the Init/default Mix changed; factory preset Mix values are
   unchanged (e.g. Ambience Foley stays 40 %).
 
-## 10. v1.1.0 (source implemented 2026-12-03; Mac build pending)
-Series-standard features, mirroring Retro Verb 480 v1.1
+## 10. v1.1.0 (source implemented 2026-12-03; Mac build done 2026-12-03)
+Series-standard features, mirroring ReviVerb 480 v1.1
 (ParameterSnapshot.h design, namespace rvrm):
 - User presets: the current settings can be saved under a user-given
   name (all parameters except the preset selector itself). They appear
@@ -210,7 +228,7 @@ Series-standard features, mirroring Retro Verb 480 v1.1
   Preset..." (asks for a name; an existing name asks for overwrite
   confirmation) and "Delete User Preset...". Storage: one JSON file
   per preset in the user's application data folder under
-  keiso/Retro Verb RM/User Presets, so they persist across DAW
+  keiso/ReviVerb RM/User Presets, so they persist across DAW
   restarts. No file IO on the audio thread.
 - A/B comparison: two snapshots A and B. Edits are automatically kept
   in the currently selected side; one button toggles to the other side
@@ -232,3 +250,33 @@ Series-standard features, mirroring Retro Verb 480 v1.1
   faint unlit segments and drag highlighting, uniform silver knobs,
   1000 x 420 window. Editor / look-and-feel only; DSP unchanged
   (all 28 tests still pass, thresholds untouched).
+
+## 11. Post-v1.1.0 source fixes (2026-12-03, version stays 1.1.0)
+Applied in source after the user tried the built v1.1.0; not yet
+Mac-built (build happens on a separate instruction).
+
+- Knob -> parameter -> DSP wiring audit: the user reported the
+  reverb was audible but knob changes felt unclear. All 10 knobs
+  were traced (SliderAttachment -> parameter ID -> processBlock ->
+  RmReverb) and measured empirically at 48 kHz (contrasting
+  settings, fixed impulse / noise / sine inputs). Result: NO wiring
+  bug - every knob reaches the DSP and moves the output in the
+  correct direction, including a live Decay turn mid-render
+  (tail 1.48 s at 0.5 s -> 2.98 s after turning to 3.0 s). The
+  unclear feel is explained by design, not by a defect:
+  - Decay is clamped per program (section 4): in Room the knob's
+    travel above 4.0 s (roughly the top 40% of the log-scale
+    rotation) changes nothing - measured identical tails
+    (3.83 s) at 4.0 s and 12.0 s. Ambience / NonLin / Reverse
+    clamp even earlier.
+  - Low Decay only moves the < 250 Hz band's decay (late low-band
+    tail x1.3-x3.0 across the full range, high band unchanged),
+    Diffusion only changes echo density (peak count +24%, no
+    level/length change), Width only the stereo difference of the
+    wet signal, Low Cut only energy near/below its cutoff. All
+    four are subtle on material that does not exercise them.
+- Mix / Output numeric readouts added in the right strip (see
+  section 7): small, dim 7-segment values (Mix %, Output dB),
+  live from the parameters.
+- Main display digits reduced to 80% (height cap 46 -> 36.8 px);
+  panel, columns and knob alignment unchanged.

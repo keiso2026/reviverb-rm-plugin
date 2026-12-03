@@ -1,4 +1,4 @@
-# Retro Verb RM - progress notes
+# ReviVerb RM - progress notes
 
 - 2026-12-02: v1.0.0 project created at ~/workspace/vst-retro-verb-rm/
   - Vendor keiso, manufacturer Keis, plugin code RVRM, bundle ID
@@ -272,3 +272,112 @@
     - Local Linux build succeeded (exit 0; only pre-existing
       warnings). DSP test harness: ALL 28 checks PASSED,
       thresholds unchanged (the redesign does not touch DSP).
+
+- 2026-12-03: Product renamed "Retro Verb RM" -> "ReviVerb RM"
+  (SOURCE ONLY - GitHub upload / Mac build NOT done; they remain for
+  a later, separately instructed build). The user renamed the whole
+  series from "Retro Verb" to "ReviVerb" (existing products use
+  similar names: Vermona Retroverb Lancet, GFS Retro Verb Classic;
+  RE:Verb and RVerb were also considered and rejected). Version
+  stays 1.1.0.
+  - Changed: CMakeLists PRODUCT_NAME and the test target's
+    JucePlugin_Name -> "ReviVerb RM" (plus the test-harness option
+    description); GUI header title "RETRO VERB" -> "REVIVERB"
+    (white) with "RM" still red - the two title labels were
+    repositioned (title 20..170, RM at x 170) because "REVIVERB" is
+    shorter than "RETRO VERB"; user preset folder
+    userApplicationDataDirectory / keiso / "ReviVerb RM" /
+    "User Presets" (ParameterSnapshot.h getUserPresetDirectory);
+    SPEC.md and README.md now use the new name throughout (README
+    history section records the rename); source comments updated.
+  - Deliberately UNCHANGED: plugin code RVRM, manufacturer code
+    Keis, bundle ID com.keiso.retroverbrm (DAW recognition
+    preserved), parameter IDs, state format (v1.0.0 / v1.1.0 states
+    still load), DSP behaviour, CMake project/target names
+    (RetroVerbRM / RetroVerbRMTest - internal identifiers only),
+    C++ class names (RetroVerbRmAudioProcessor etc.), the
+    user-preset file format string "RetroVerbRMUserPreset" (never
+    shown to the user; loadUserPreset does not check it, so old and
+    new files stay interchangeable), and the GitHub repository name
+    retro-verb-rm-plugin. No migration from the old preset folder:
+    the user confirmed they have never saved a user preset.
+  - Historical entries above keep the old name as the record of
+    v1.0.0 / v1.1.0 at the time; this entry is the rename record.
+  - Verification: local Linux build succeeded (exit 0; VST3
+    "ReviVerb RM.vst3", Standalone "ReviVerb RM", RetroVerbRMTest
+    all built; generated JuceHeader.h ProjectInfo::projectName is
+    "ReviVerb RM", versionString still "1.1.0"). DSP test harness:
+    ALL 28 checks PASSED, thresholds unchanged (the rename does not
+    touch DSP; the fresh test binary contains "ReviVerb RM" and no
+    "Retro Verb RM"). Grep of the tree (excluding build/ and logs):
+    no current/user-visible "Retro Verb" remains - the only hits
+    are the historical entries above, the rename records in SPEC.md
+    / README.md, and this entry.
+
+- 2026-12-03: Knob wiring audit + two GUI adjustments (SOURCE ONLY;
+  version stays 1.1.0; GitHub upload / Mac build NOT done).
+  Trigger: the user tried the built v1.1.0 and reported the reverb
+  was audible but knob changes felt unclear, and asked whether the
+  UI knobs are correctly connected to the internal parameters.
+  - Audit method: static trace of all 10 SliderAttachments ->
+    parameter IDs -> processBlock smoother reads -> RmReverb, plus
+    an empirical measurement program (not shipped; built against
+    the test target's objects) rendering fixed inputs at 48 kHz
+    (impulse / white-noise burst / 100 Hz sine burst) at two
+    contrasting settings per parameter, parameters set through the
+    same setValueNotifyingHost path the attachments use.
+  - Result: NO wiring bug. Every knob is connected correctly and
+    moves the output in the correct direction:
+    Decay tail-60dB 1.25 s (0.5 s) -> 3.03 s (3.0 s); Pre-Delay
+    wet onset 0.005 s (0 ms) -> 0.205 s (200 ms); Low Decay
+    ("filter lo") low-band (<250 Hz) late tail x1.32 (0.3-1.2 s
+    window) to x2.95 (1.0-2.5 s) across x0.5 -> x2.0 with the high
+    band essentially unchanged; High Decay ("filter hi") HF
+    late/early ratio 0.019 (2 kHz) -> 0.079 (16 kHz); Diffusion
+    echo-peak count 216 -> 267 (0 -> 100) with identical early
+    RMS; Low Cut output RMS ratio 0.041 at 500 Hz vs 20 Hz on a
+    100 Hz input; High Cut HF RMS x3.33 (4 kHz -> 20 kHz); Width
+    diff/out ratio 0.000 (0, wet exactly mono) -> 1.415 (100);
+    Mix tail RMS 0 -> 0.00031 -> 0.00062 (0/50/100, linear);
+    Output total RMS ratio 0.251 at -12 dB (exact). A live Decay
+    turn mid-render (0.5 -> 3.0 while running) moved the next
+    impulse's tail from 1.48 s to 2.98 s, so live knob moves reach
+    the DSP through the 120 ms smoothing as designed.
+  - Why the changes can feel unclear (design, not a defect):
+    Decay is clamped per program - in Room, settings of 4.0 s and
+    12.0 s measured identical tails (3.83 s), i.e. roughly the top
+    40% of the knob's log-scale travel is dead in Room (Ambience /
+    NonLin / Reverse clamp even earlier). Low Decay, Diffusion,
+    Width and Low Cut are band- or texture-limited by design and
+    stay subtle on material that does not exercise them.
+  - GUI change (a): Mix / Output mini readouts. SevenSegmentDisplay
+    generalised (runtime column count, digit-height cap, lit
+    colour); the main display keeps 8 columns, the two new
+    readouts use 1 column with a dimmer lit colour (#c23315) and
+    ~12.4 px digits. Mix shows an integer %, Output dB with one
+    decimal (with a -0.0 guard), updated in updateDisplayValues()
+    at the existing 10 Hz timer. Placement preserves both knob
+    alignments exactly: mix readout (88 x 20, centred x 914)
+    y 142..162 above the mix knob (centre still 202 = display
+    centre); output readout y 350..370 below the output label
+    (the band between the groups holds the mix label, so no
+    readout fits there); output knob still y 258..322 on the knob
+    row, labels unchanged. Window stays 1000 x 420; strip content
+    now y 142..370 inside y 100..376. No overflow.
+  - GUI change (b): main display digits at 80% - the digit height
+    cap in SevenSegmentDisplay for the main display drops from
+    46 px to 36.8 px (setMaxDigitHeight). Panel, column edges and
+    knob centres unchanged; the longest values (e.g. "14.0") still
+    fit their 101 px columns at full 80% size (~77 px wide).
+  - Files changed: Source/PluginEditor.h (SevenSegmentDisplay
+    generalisation + two readout members), Source/PluginEditor.cpp
+    (readout setup, updateDisplayValues, resized, layout comment),
+    SPEC.md (section 7 + new section 11), README.md (screen
+    section + history entry), PROGRESS.md (this entry). DSP and
+    processor sources untouched.
+  - Verification: local Linux build succeeded (VST3 / Standalone /
+    RetroVerbRMTest all built; the build ran slowly because three
+    sibling plugin builds shared the VM). DSP test harness:
+    ALL 28 checks PASSED, thresholds unchanged. The audit
+    measurements above were re-run against the rebuilt objects
+    and reproduced identically.

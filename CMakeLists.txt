@@ -23,7 +23,7 @@ juce_add_plugin(RetroVerbRM
     PLUGIN_MANUFACTURER_CODE Keis
     PLUGIN_CODE             RVRM
     FORMATS                 VST3 AU Standalone
-    PRODUCT_NAME            "Retro Verb RM"
+    PRODUCT_NAME            "ReviVerb RM"
     DESCRIPTION             "Digital reverb in the style of a classic early-1980s hardware reverb (NonLin / Reverse / Ambience programs)"
     IS_SYNTH                FALSE
     NEEDS_MIDI_INPUT        FALSE
@@ -50,7 +50,7 @@ target_link_libraries(RetroVerbRM
 
 # Optional headless DSP test harness (not part of the shipped plugin build;
 # the GitHub workflow does not enable it).
-option(RETRO_VERB_RM_BUILD_TESTS "Build the Retro Verb RM DSP test harness" OFF)
+option(RETRO_VERB_RM_BUILD_TESTS "Build the ReviVerb RM DSP test harness" OFF)
 if(RETRO_VERB_RM_BUILD_TESTS)
     juce_add_console_app(RetroVerbRMTest PRODUCT_NAME "RetroVerbRMTest" VERSION 1.1.0)
     juce_generate_juce_header(RetroVerbRMTest)
@@ -59,7 +59,7 @@ if(RETRO_VERB_RM_BUILD_TESTS)
     target_compile_definitions(RetroVerbRMTest PRIVATE
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
-        JucePlugin_Name="Retro Verb RM"
+        JucePlugin_Name="ReviVerb RM"
         JucePlugin_Desc="Digital reverb"
         JucePlugin_Manufacturer="keiso"
         JucePlugin_ManufacturerCode=0x4b656973
