@@ -92,7 +92,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RetroVerbRmAudioProcessor::c
         juce::NormalisableRange<float> (0.0f, 100.0f, 0.5f), 100.0f, percentAttributes));
     layout.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { mixParameterID, 1 }, "Mix",
-        juce::NormalisableRange<float> (0.0f, 100.0f, 0.5f), 30.0f, percentAttributes));
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.5f), 100.0f, percentAttributes));
     auto outRange = juce::NormalisableRange<float> (-24.0f, 12.0f, 0.1f);
     outRange.setSkewForCentre (0.0f);
     layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -109,6 +109,90 @@ void RetroVerbRmAudioProcessor::setParameterValue (const char* parameterID, floa
 {
     if (auto* param = apvts.getParameter (parameterID))
         param->setValueNotifyingHost (param->convertTo0to1 (plainValue));
+}
+
+//==============================================================================
+// Parameter snapshots: every parameter except the preset selector.
+// Used by the user presets and the A/B slots. Message thread only
+// (applying goes through setValueNotifyingHost).
+
+namespace
+{
+const char* const snapshotParameterIDs[] = {
+    RetroVerbRmAudioProcessor::bypassParameterID,
+    RetroVerbRmAudioProcessor::programParameterID,
+    RetroVerbRmAudioProcessor::decayParameterID,
+    RetroVerbRmAudioProcessor::preDelayParameterID,
+    RetroVerbRmAudioProcessor::highDecayParameterID,
+    RetroVerbRmAudioProcessor::lowDecayParameterID,
+    RetroVerbRmAudioProcessor::diffusionParameterID,
+    RetroVerbRmAudioProcessor::lowCutParameterID,
+    RetroVerbRmAudioProcessor::highCutParameterID,
+    RetroVerbRmAudioProcessor::widthParameterID,
+    RetroVerbRmAudioProcessor::mixParameterID,
+    RetroVerbRmAudioProcessor::outputParameterID,
+};
+} // namespace
+
+rvrm::ParameterSnapshot RetroVerbRmAudioProcessor::captureParameterSnapshot()
+{
+    rvrm::ParameterSnapshot snapshot;
+    snapshot.initialised = true;
+    for (auto* id : snapshotParameterIDs)
+        if (auto* raw = apvts.getRawParameterValue (id))
+            snapshot.values[id] = raw->load();
+    return snapshot;
+}
+
+void RetroVerbRmAudioProcessor::applyParameterSnapshot (const rvrm::ParameterSnapshot& snapshot)
+{
+    if (! snapshot.initialised)
+        return;
+    for (auto* id : snapshotParameterIDs)
+    {
+        const auto it = snapshot.values.find (id);
+        if (it != snapshot.values.end())
+            setParameterValue (id, it->second);
+    }
+}
+
+//==============================================================================
+// A/B comparison
+
+void RetroVerbRmAudioProcessor::setActiveABSlot (int slot)
+{
+    slot = juce::jlimit (0, 1, slot);
+    if (slot == activeABSlot)
+        return;
+
+    // Auto-keep: the edits made while this slot was active are
+    // captured into the outgoing slot before switching.
+    auto current = captureParameterSnapshot();
+    (activeABSlot == 0 ? abSlotA : abSlotB) = current;
+    activeABSlot = slot;
+
+    auto& incoming = (slot == 0 ? abSlotA : abSlotB);
+    if (! incoming.initialised)
+        incoming = current; // first visit: B starts as a copy of A
+    else
+        applyParameterSnapshot (incoming);
+}
+
+//==============================================================================
+// User presets (file IO on the message thread; see ParameterSnapshot.h)
+
+bool RetroVerbRmAudioProcessor::saveUserPreset (const juce::String& name)
+{
+    return rvrm::saveUserPreset (name, captureParameterSnapshot());
+}
+
+bool RetroVerbRmAudioProcessor::loadUserPreset (const juce::String& name)
+{
+    rvrm::ParameterSnapshot snapshot;
+    if (! rvrm::loadUserPreset (name, snapshot))
+        return false;
+    applyParameterSnapshot (snapshot);
+    return true;
 }
 
 void RetroVerbRmAudioProcessor::applyPresetIfChanged()
@@ -129,7 +213,7 @@ void RetroVerbRmAudioProcessor::applyPresetIfChanged()
             setParameterValue (lowCutParameterID, 60.0f);
             setParameterValue (highCutParameterID, 14000.0f);
             setParameterValue (widthParameterID, 100.0f);
-            setParameterValue (mixParameterID, 30.0f);
+            setParameterValue (mixParameterID, 100.0f);
             setParameterValue (outputParameterID, 0.0f);
             break;
         case 1: // 80s Drum NonLin
@@ -185,18 +269,30 @@ void RetroVerbRmAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
         f->reset();
     }
 
-    smoothedPreDelayMs.reset (sampleRate, 0.03);
-    smoothedDecay.reset (sampleRate, 0.05);
-    smoothedHighDecay.reset (sampleRate, 0.05);
-    smoothedLowDecay.reset (sampleRate, 0.05);
-    smoothedDiffusion.reset (sampleRate, 0.05);
-    smoothedLowCut.reset (sampleRate, 0.03);
-    smoothedHighCut.reset (sampleRate, 0.03);
-    smoothedWidth.reset (sampleRate, 0.02);
+    // v1.1 fix: DSP parameter smoothing lengthened to 120 ms (was
+    // 30-50 ms; fast knob moves used to produce a brief smeared
+    // artefact). Gain-like parameters (Mix / Output / Bypass) keep
+    // their short smoothing, as in Retro Verb 480 v1.1.
+    smoothedDecay.reset (sampleRate, 0.12);
+    smoothedHighDecay.reset (sampleRate, 0.12);
+    smoothedLowDecay.reset (sampleRate, 0.12);
+    smoothedDiffusion.reset (sampleRate, 0.12);
+    smoothedLowCut.reset (sampleRate, 0.12);
+    smoothedHighCut.reset (sampleRate, 0.12);
+    smoothedWidth.reset (sampleRate, 0.12);
     smoothedMix.reset (sampleRate, 0.02);
     smoothedOutputGain.reset (sampleRate, 0.02);
     smoothedBypassGain.reset (sampleRate, 0.04);
-    smoothedPreDelayMs.setCurrentAndTargetValue (preDelayParameter->load());
+    // Pre-Delay: no time smoothing any more; the dual-tap crossfade
+    // state starts parked on the current value.
+    preDelayActiveMs = preDelayFadeFromMs = preDelayFadeToMs = preDelayParameter->load();
+    preDelayFading = false;
+    preDelayFadePos = 0;
+    preDelayLine.setDelay ((float) (preDelayActiveMs / 1000.0 * sampleRate));
+    // Program wet fade starts idle on the current program.
+    dspProgram = pendingProgram = (int) programParameter->load();
+    wetFadePhase = 0;
+    wetFadeGain = 1.0f;
     smoothedDecay.setCurrentAndTargetValue (decayParameter->load());
     smoothedHighDecay.setCurrentAndTargetValue (highDecayParameter->load());
     smoothedLowDecay.setCurrentAndTargetValue (lowDecayParameter->load());
@@ -207,7 +303,7 @@ void RetroVerbRmAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     smoothedMix.setCurrentAndTargetValue (mixParameter->load() / 100.0f);
     smoothedOutputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outputParameter->load()));
     smoothedBypassGain.setCurrentAndTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
-    reverb.updateParameters ((int) programParameter->load(), decayParameter->load(),
+    reverb.updateParameters (dspProgram, decayParameter->load(),
                              highDecayParameter->load(), lowDecayParameter->load(),
                              diffusionParameter->load());
     lastPreset = -1;
@@ -259,7 +355,23 @@ void RetroVerbRmAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     smoothedDiffusion.skip (numSamples);
     smoothedLowCut.skip (numSamples);
     smoothedHighCut.skip (numSamples);
-    reverb.updateParameters ((int) programParameter->load(),
+
+    // Program-change wet fade (v1.1): a new Program request starts a
+    // fade-out; the tank tuning (dspProgram) is switched at the bottom
+    // of the fade in the sample loop below, then it fades back in.
+    const int requestedProgram = (int) programParameter->load();
+    if (requestedProgram != pendingProgram)
+    {
+        pendingProgram = requestedProgram;
+        if (wetFadePhase != 1)
+        {
+            wetFadePhase = 1;
+            wetFadePos = 0;
+            wetFadeLength = juce::jmax (1, (int) std::lround (0.05 * currentSampleRate));
+            wetFadeStartGain = wetFadeGain;
+        }
+    }
+    reverb.updateParameters (dspProgram,
                              smoothedDecay.getCurrentValue(),
                              smoothedHighDecay.getCurrentValue(),
                              smoothedLowDecay.getCurrentValue(),
@@ -271,7 +383,26 @@ void RetroVerbRmAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     highCutFilterL.setCutoffFrequency (highCutHz);
     highCutFilterR.setCutoffFrequency (highCutHz);
 
-    smoothedPreDelayMs.setTargetValue (preDelayParameter->load());
+    // Pre-Delay dual-tap crossfade (v1.1): start a fade when the
+    // target moves by more than ~1.5 ms from the tap currently in
+    // use. If the target moves again mid-fade, restart the fade from
+    // the tap position reached so far.
+    {
+        const float targetMs = preDelayParameter->load();
+        const float inUseMs = preDelayFading
+            ? preDelayFadeFromMs + (preDelayFadeToMs - preDelayFadeFromMs)
+                  * (float) preDelayFadePos / (float) juce::jmax (1, preDelayFadeLength)
+            : preDelayActiveMs;
+        const float referenceMs = preDelayFading ? preDelayFadeToMs : preDelayActiveMs;
+        if (std::abs (targetMs - referenceMs) > 1.5f)
+        {
+            preDelayFadeFromMs = inUseMs;
+            preDelayFadeToMs = targetMs;
+            preDelayFadePos = 0;
+            preDelayFadeLength = juce::jmax (1, (int) std::lround (0.09 * currentSampleRate));
+            preDelayFading = true;
+        }
+    }
     smoothedWidth.setTargetValue (widthParameter->load() / 100.0f);
     smoothedMix.setTargetValue (mixParameter->load() / 100.0f);
     smoothedOutputGain.setTargetValue (juce::Decibels::decibelsToGain (outputParameter->load()));
@@ -284,7 +415,38 @@ void RetroVerbRmAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
 
     for (int n = 0; n < numSamples; ++n)
     {
-        const float preDelaySamples = (float) (smoothedPreDelayMs.getNextValue() / 1000.0 * currentSampleRate);
+        // Program wet fade gain for this sample; at the bottom of the
+        // fade-out the tank tuning switches and the fade-in begins.
+        if (wetFadePhase == 1)
+        {
+            ++wetFadePos;
+            const float t = (float) wetFadePos / (float) juce::jmax (1, wetFadeLength);
+            wetFadeGain = wetFadeStartGain * (1.0f - juce::jmin (1.0f, t));
+            if (wetFadePos >= wetFadeLength)
+            {
+                wetFadeGain = 0.0f;
+                dspProgram = pendingProgram;
+                reverb.updateParameters (dspProgram,
+                                         smoothedDecay.getCurrentValue(),
+                                         smoothedHighDecay.getCurrentValue(),
+                                         smoothedLowDecay.getCurrentValue(),
+                                         smoothedDiffusion.getCurrentValue());
+                wetFadePhase = 2;
+                wetFadePos = 0;
+            }
+        }
+        else if (wetFadePhase == 2)
+        {
+            ++wetFadePos;
+            const float t = (float) wetFadePos / (float) juce::jmax (1, wetFadeLength);
+            wetFadeGain = juce::jmin (1.0f, t);
+            if (wetFadePos >= wetFadeLength)
+            {
+                wetFadeGain = 1.0f;
+                wetFadePhase = 0;
+            }
+        }
+
         const float width = smoothedWidth.getNextValue();
         const float mix = smoothedMix.getNextValue();
         const float outGain = smoothedOutputGain.getNextValue();
@@ -298,8 +460,27 @@ void RetroVerbRmAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         const float filteredR = lowCutFilterR.processSample (0, dryR);
         const float tankIn = (filteredL + filteredR) * 0.5f;
         preDelayLine.pushSample (0, tankIn);
-        preDelayLine.setDelay (preDelaySamples);
-        const float delayed = preDelayLine.popSample (0);
+        float delayed = 0.0f;
+        if (preDelayFading)
+        {
+            // Both taps stay static; only their blend moves.
+            ++preDelayFadePos;
+            const float t = (float) preDelayFadePos / (float) juce::jmax (1, preDelayFadeLength);
+            const float fromSamples = (float) (preDelayFadeFromMs / 1000.0 * currentSampleRate);
+            const float toSamples   = (float) (preDelayFadeToMs   / 1000.0 * currentSampleRate);
+            const float tapFrom = preDelayLine.popSample (0, fromSamples, false);
+            const float tapTo   = preDelayLine.popSample (0, toSamples, true);
+            delayed = tapFrom * (1.0f - t) + tapTo * t;
+            if (preDelayFadePos >= preDelayFadeLength)
+            {
+                preDelayFading = false;
+                preDelayActiveMs = preDelayFadeToMs;
+            }
+        }
+        else
+        {
+            delayed = preDelayLine.popSample (0, (float) (preDelayActiveMs / 1000.0 * currentSampleRate));
+        }
 
         float wetL = 0.0f, wetR = 0.0f;
         reverb.process (delayed, wetL, wetR);
@@ -308,8 +489,8 @@ void RetroVerbRmAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
 
         const float mid  = (wetL + wetR) * 0.5f;
         const float side = (wetL - wetR) * 0.5f * width;
-        wetL = mid + side;
-        wetR = mid - side;
+        wetL = (mid + side) * wetFadeGain;
+        wetR = (mid - side) * wetFadeGain;
 
         const float processedL = (dryL * (1.0f - mix) + wetL * mix) * outGain;
         const float processedR = (dryR * (1.0f - mix) + wetR * mix) * outGain;
@@ -324,9 +505,19 @@ juce::AudioProcessorEditor* RetroVerbRmAudioProcessor::createEditor()
 
 void RetroVerbRmAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    // Auto-keep: whatever is currently dialled in belongs to the
+    // active A/B slot, so capture it before serialising.
+    (activeABSlot == 0 ? abSlotA : abSlotB) = captureParameterSnapshot();
+
     if (auto state = apvts.copyState(); state.isValid())
     {
         std::unique_ptr<juce::XmlElement> xml (state.createXml());
+        // A/B data rides along as attributes on the state XML
+        // (v1.1+). v1.0.0 state has none of these attributes and
+        // loads with default (uninitialised) A/B slots.
+        xml->setAttribute ("abActiveSlot", activeABSlot);
+        xml->setAttribute ("abSlotA", rvrm::snapshotToJSONString (abSlotA));
+        xml->setAttribute ("abSlotB", rvrm::snapshotToJSONString (abSlotB));
         copyXmlToBinary (*xml, destData);
     }
 }
@@ -337,6 +528,23 @@ void RetroVerbRmAudioProcessor::setStateInformation (const void* data, int sizeI
     {
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
         lastPreset = -1;
+
+        // Restore the A/B slots when present (v1.1+ state). State
+        // saved by v1.0.0 has no A/B attributes: fall back gracefully
+        // to uninitialised slots with A active.
+        if (xml->hasAttribute ("abSlotA") || xml->hasAttribute ("abSlotB")
+            || xml->hasAttribute ("abActiveSlot"))
+        {
+            abSlotA = rvrm::snapshotFromJSONString (xml->getStringAttribute ("abSlotA"));
+            abSlotB = rvrm::snapshotFromJSONString (xml->getStringAttribute ("abSlotB"));
+            activeABSlot = juce::jlimit (0, 1, xml->getIntAttribute ("abActiveSlot", 0));
+        }
+        else
+        {
+            abSlotA = {};
+            abSlotB = {};
+            activeABSlot = 0;
+        }
     }
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new RetroVerbRmAudioProcessor(); }
