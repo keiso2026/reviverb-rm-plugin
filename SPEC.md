@@ -1,10 +1,12 @@
-# Retro Verb RM - Specification v1.0 (Confirmed)
+# Retro Verb RM - Specification v1.1
 
-Status: Confirmed by user on 2026-12-02 ("recommended plan", with the
-product name changed from "Retro Verb RMX16" to "Retro Verb RM" at the
-user's request, because using "RMX16" verbatim in the title was judged
-too close to the original product name). Not yet built.
-Date: 2026-12-02
+Status: v1.0 confirmed by user on 2026-12-02 ("recommended plan", with
+the product name changed from "Retro Verb RMX16" to "Retro Verb RM" at
+the user's request, because using "RMX16" verbatim in the title was
+judged too close to the original product name). v1.0.0 built and
+uploaded 2026-12-03. v1.1.0 (section 10) implemented in source on
+2026-12-03; GitHub upload / Mac build not yet done.
+Date: 2026-12-02 (v1.1 additions 2026-12-03)
 
 ## 1. Basic Information
 - Name: Retro Verb RM
@@ -74,6 +76,12 @@ shape per program.
 - Denormal protection included.
 - ON/OFF: about 40 ms crossfade, DSP keeps running while bypassed
   (common rule for all keiso plugins).
+- Parameter-change behaviour (v1.1, common reverb fix): DSP parameter
+  smoothing is 120 ms (Mix / Output / Bypass gain smoothing stays
+  short). Pre-Delay never smooths its delay time; a change larger
+  than ~1.5 ms crossfades between two static taps over 90 ms.
+  A Program change dips the wet signal to zero over 50 ms, switches
+  the tank tuning at the bottom, and fades back in over 50 ms.
 
 ## 4. Programs (v1.0: 6 programs)
 Program changes switch not only the tank tuning but also the meaning
@@ -102,7 +110,7 @@ MIDI Learn.
 | Low Cut      | 20-500 Hz          | 60 Hz   | Input side |
 | High Cut     | 4-20 kHz           | 14 kHz  | Slightly brighter than the 224 by design |
 | Width        | 0-100 %            | 100 %   | |
-| Mix          | 0-100 %            | 30 %    | 100 % assumed for send use |
+| Mix          | 0-100 %            | 100 %   | Send use assumed (v1.1: was 30 % in v1.0.0) |
 | Output       | -24 to +12 dB      | 0 dB    | |
 | ON/OFF       | -                  | ON      | 40 ms crossfade |
 
@@ -114,14 +122,52 @@ MIDI Learn.
 - Big Hall 84: Hall / Decay 5.0 s / Low Decay 1.3 x
 
 ## 7. GUI
-- Title: "Retro Verb RM" only (no developer name, no "AMS", no "RMX16")
-- Layout (series-consistent with Retro Verb 224): Program selector and
-  a large Decay knob on the upper row, with an LED-style numeric
-  seconds display for Decay; High Decay / Low Decay / Diffusion /
-  Pre-Delay on the lower row; Mix / Output / Width and ON/OFF on the right
-- Version label: small, bottom-right, from the project version definition
-- Size (proposed): about 680 x 380 px (same as Retro Verb 224).
-  Verify before delivery that no knob row or label overflows the window.
+- Title: "Retro Verb RM" only (no developer name, no "AMS", no
+  "RMX16"). "RM" in red (#e53224); subtitle "DIGITAL REVERBERATION
+  SYSTEM" in small letterspaced grey under the title.
+- v1.0 layout (superseded, see below): 680 x 380, Program ComboBox,
+  knob rows, LED-styled Decay text box.
+- v1.1 additions in the selector row: the A/B toggle and the preset
+  menu described in section 10.
+- Hardware-style redesign (user-approved mockup v7, implemented in
+  the v1.1.0 source on 2026-12-03; DSP untouched):
+  - Size: 1000 x 420 px. Flat near-black panel (#101011 background,
+    #19191b inner panel), no extra decoration.
+  - Header: title + subtitle left; right cluster = preset ComboBox
+    (the v1.1 hand-managed menu), separate A and B buttons for the
+    A/B comparison, on/off button with a red LED dot.
+  - Program: 6 square black push-buttons ABOVE the display
+    (ambience / room / hall / plate / nonlin / reverse, lowercase),
+    each with a small LED bar near its top. The selected program's
+    LED lights red AND its button background is one shade brighter
+    (advice 1). Buttons drive the program parameter (the ComboBox is
+    gone), so the Program wet fade applies as before.
+  - Display: dark red-black inset panel, 8 value columns drawn as
+    real 7-segment LED digits (custom component; unlit segments
+    faintly visible - advice 3), red-orange with a subtle glow.
+    Columns: Decay, Pre-Delay, Low Decay (filter lo), High Decay
+    (filter hi), Diffusion, Low Cut, High Cut, Width - each centred
+    exactly over its knob. While a knob is dragged, its column is
+    brighter and underlined (advice 2, via drag start/end).
+  - Knobs: 8 uniform small (64 px) silver knobs (custom LookAndFeel
+    radial-gradient body, dark pointer), labels ONLY under the
+    knobs (decay, pre-delay, filter lo, filter hi, diffusion,
+    lo cut, hi cut, width); no text boxes, no display labels.
+  - Right strip (#131315): mix knob centred on the display height,
+    output knob aligned with the knob row; same silver style,
+    labels under (mix, output).
+  - Version label: small grey, bottom-right, from the project
+    version definition, as before.
+  - Layout budget (verified arithmetically): outer padding 20 ->
+    content 960 wide. Header right cluster 418 (LED 14 + power 52 +
+    gap 12 + B 36 + gap 6 + A 36 + gap 14 + preset box 196 + gap 6
+    + preset label 46), title area 542. Panel x 20..980, y 82..394;
+    content x 38..962 (924) = main 812 + gap 16 + strip 96. Buttons
+    6 x 127 + 5 x 10 = 812. Display columns and knob columns share
+    the edges i * 812 / 8, so centres align exactly; knob-to-knob
+    clearance >= 37 px. Vertical: buttons 100..150, display
+    164..240, knobs 258..322, labels 328..346, panel content ends
+    376. Version label y 398..412. No overflow.
 
 ## 8. Confirmed decisions (2026-12-02)
 1. Name is Retro Verb RM, code RVRM. The user changed the name from
@@ -144,3 +190,45 @@ MIDI Learn.
 - DAW check by the user (load, sound, NonLin / Reverse shape behaviour,
   ON/OFF click check) is still required after delivery; do not call the
   plugin finished before that confirmation.
+
+## Pending change (recorded 2026-12-02, build in progress)
+- Mix default is 30 % in the v1.0.0 build now in progress; do not interrupt
+  the build for this. Per the user's standing preference (reverbs are used
+  on sends, not inserts), the Mix default will be changed to 100 % in a
+  later revision, together with other fixes.
+- STATUS 2026-12-03: APPLIED in the v1.1.0 source (see section 10).
+  Only the Init/default Mix changed; factory preset Mix values are
+  unchanged (e.g. Ambience Foley stays 40 %).
+
+## 10. v1.1.0 (source implemented 2026-12-03; Mac build pending)
+Series-standard features, mirroring Retro Verb 480 v1.1
+(ParameterSnapshot.h design, namespace rvrm):
+- User presets: the current settings can be saved under a user-given
+  name (all parameters except the preset selector itself). They appear
+  in the same preset menu as the factory presets, below a separator,
+  labelled "User: <name>". The menu also holds "Save as User
+  Preset..." (asks for a name; an existing name asks for overwrite
+  confirmation) and "Delete User Preset...". Storage: one JSON file
+  per preset in the user's application data folder under
+  keiso/Retro Verb RM/User Presets, so they persist across DAW
+  restarts. No file IO on the audio thread.
+- A/B comparison: two snapshots A and B. Edits are automatically kept
+  in the currently selected side; one button toggles to the other side
+  and restores its snapshot; an uninitialised side starts as a copy of
+  the current settings. The A/B contents and the selected side are
+  stored in the plugin state, so they survive DAW project save/load.
+  State saved by v1.0.0 (without A/B data) loads with default
+  (uninitialised) A/B slots.
+- Mix default 100 % (Init/default only; see the pending memo above).
+- Common reverb pending fix (recorded in PROGRESS.md 2026-12-03):
+  Pre-Delay dual-tap crossfade (90 ms, taps static, fade starts when
+  the change exceeds ~1.5 ms) instead of smoothed delay-time changes;
+  other DSP parameters' smoothing lengthened to 120 ms; Program
+  changes get a 50 ms + 50 ms wet fade.
+- Project version bumped to 1.1.0; the GUI version label follows the
+  project definition as before.
+- Hardware-style GUI redesign implemented (see section 7): program
+  push-buttons with LED bars, real 7-segment display with
+  faint unlit segments and drag highlighting, uniform silver knobs,
+  1000 x 420 window. Editor / look-and-feel only; DSP unchanged
+  (all 28 tests still pass, thresholds untouched).

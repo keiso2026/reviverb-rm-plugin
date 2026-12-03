@@ -93,7 +93,182 @@
   - Source/PluginEditor.cpp
   - Test/TestMain.cpp
   - .github/workflows/build-mac.yml
-- GitHub upload / Mac build: PENDING - ready for the parent agent to
-  upload via the signed-in browser and run the Mac build. Local
-  verification above is complete; do not treat the Mac build as done.
+- GitHub upload / Mac build: DONE 2026-12-03.
+  - Repo keiso2026/retro-verb-rm-plugin (Public) created; all 13 files
+    above uploaded in 4 commits (root 14ba417 "Initial Retro Verb RM
+    v1.0.0", Source e0cf726, Test 726950c, workflow 77f7e9d) and
+    verified on the repo page, LICENSE present.
+  - Actions Run #1 succeeded (macos-15-intel, 9m36s, triggered
+    2026-12-02 23:56 JST):
+    https://github.com/keiso2026/retro-verb-rm-plugin/actions/runs/46908482420
+  - vtool minos, all values actually displayed (not blank):
+    VST3 Intel 10.13 / arm64 11.0; AU Intel 10.13 / arm64 11.0;
+    Standalone the same.
+  - Artifact RetroVerbRM-macOS, 12.2 MB, confirmed to contain both
+    VST3 ("Retro Verb RM.vst3") and AU ("Retro Verb RM.component").
+  - Note: Mix default is 30 % in this v1.0.0 build, per the spec as
+    confirmed at build start. Changing the reverb Mix default to
+    100 % (user rule, 2026-12-02, send use) is recorded as a pending
+    memo in SPEC.md section 10 and will be applied with other fixes
+    in a later build; no rebuild for that change alone.
 - DAW check by user: not yet.
+
+- 2026-12-03: PENDING common reverb fix (reported on Retro Verb 224,
+  user decision: no rebuild for this alone; apply at the next build).
+  Moving a parameter quickly (esp. Pre-Delay) produces a brief
+  smeared / pitchy artefact. At the next build: (1) Pre-Delay uses a
+  dual-tap crossfade (80-100 ms, taps static, fade starts when the
+  change exceeds ~1-2 ms) instead of smoothing the delay time;
+  (2) other parameters' smoothing lengthened to 100-150 ms;
+  (3) Program change gets a short wet fade (50-100 ms).
+  Full details in ~/workspace/vst-retro-verb-224/PROGRESS.md.
+  STATUS 2026-12-03: APPLIED in the v1.1.0 source below.
+
+- 2026-12-03: v1.1.0 (SOURCE ONLY - GitHub upload / Mac build NOT
+  done, per instruction; they remain for a later, separately
+  instructed build).
+  - User presets + A/B comparison, mirroring the Retro Verb 480 v1.1
+    design (its ParameterSnapshot.h, adapted: namespace rvrm, format
+    string "RetroVerbRMUserPreset", preset folder "Retro Verb RM";
+    one deliberate addition vs 480: directory-taking overloads of the
+    file functions so the test harness can use a temp directory).
+    Note: in the 480 tree the processor-side snapshot / A/B methods
+    and the header exist, but its editor UI, its A/B state
+    persistence and its processBlock dual-tap code were not yet
+    implemented there; RM implements those parts per the v1.1
+    requirements, following the field names/comments already present
+    in 480's PluginProcessor.h.
+    - New file Source/ParameterSnapshot.h: ParameterSnapshot (all
+      parameters except the preset selector), JSON serialisation,
+      user preset files under userApplicationDataDirectory / keiso /
+      "Retro Verb RM" / "User Presets" (one JSON per preset, name
+      sanitised as in 480).
+    - Processor: captureParameterSnapshot / applyParameterSnapshot,
+      saveUserPreset / loadUserPreset / deleteUserPreset /
+      getUserPresetNames / userPresetExists (message thread only; no
+      file IO on the audio thread). A/B: abSlotA / abSlotB /
+      activeABSlot with 480's setActiveABSlot semantics (auto-keep
+      outgoing edits; uninitialised incoming slot starts as a copy).
+    - State: getStateInformation auto-keeps the current settings
+      into the active slot, then stores abActiveSlot / abSlotA /
+      abSlotB (JSON) as attributes on the APVTS state XML.
+      setStateInformation restores them when present; v1.0.0 state
+      (no attributes) loads with uninitialised slots, A active.
+    - Editor: the preset ComboBox is no longer APVTS-attached; it is
+      one menu holding factory presets (IDs 1-5), a separator, user
+      presets as "User: <name>" (IDs 1000+), a separator, and
+      "Save as User Preset..." / "Delete User Preset..." (IDs
+      9001/9002). Save asks for a name in an AlertWindow; an existing
+      name asks for overwrite confirmation; Delete picks a name from
+      a popup menu, then asks for confirmation. A/B toggle TextButton
+      ("A/B: A" / "A/B: B") in the selector row; its label also
+      follows state loads via the editor timer.
+  - Mix default 30 % -> 100 % (parameter default and the Init preset
+    only; Ambience Foley's Mix 40 % and all other factory preset
+    values unchanged).
+  - Pending common reverb fix applied: Pre-Delay dual-tap crossfade
+    (90 ms, both taps static, fade starts when the target differs
+    from the tap in use by > 1.5 ms; a mid-fade target change
+    restarts the fade from the tap position reached); DSP parameter
+    smoothing lengthened to 120 ms (Decay / High Decay / Low Decay /
+    Diffusion / Low Cut / High Cut / Width; Mix / Output stay 20 ms
+    and Bypass 40 ms, as in 480); Program change wet fade 50 ms out
+    + 50 ms in, tank tuning switched at the bottom (dspProgram /
+    pendingProgram as in 480's header design).
+  - Version 1.0.0 -> 1.1.0 in CMakeLists (project VERSION, test app
+    VERSION, test JucePlugin_VersionString). Verified the GUI label
+    chain: generated JuceHeader.h has ProjectInfo::versionString
+    "1.1.0", and the editor label reads ProjectInfo::versionString.
+  - Local Linux build: configure + build succeeded (exit 0; VST3
+    .so 5.2 MB, Standalone 5.9 MB, RetroVerbRMTest all built; only
+    warnings are the lto-wrapper serial-compilation notes). Build
+    environment notes: the local JUCE source is reused via
+    FETCHCONTENT_SOURCE_DIR_JUCE as before; the missing X11 RandR /
+    Xinerama dev headers come from ~/workspace/x11-headers via
+    CPLUS_INCLUDE_PATH (environment only, CMakeLists unchanged);
+    parallel builds were OOM-killed on this 6 GB VM, the successful
+    run used -j1.
+  - DSP sanity test: ALL 28 checks PASSED, thresholds unchanged.
+    The 16 pre-existing DSP checks pass with values essentially
+    identical to v1.0.0: Room 0.5 s tail 1.25 s / 2.0 s tail 2.18 s,
+    peaks 0.067 / 0.077, diff/out 1.41; NonLin early 0.0026 / mid
+    0.0015 / after 0.00000; Reverse early 0.00015 / late 0.0027 /
+    after 0.00000, peak 0.014; Ambience head 0.0045 / after 0.00002,
+    peak 0.119 (v1.0.0: 0.133 - slightly lower because a program set
+    after prepareToPlay now goes through the new wet fade; well
+    inside the unchanged thresholds); Bypass peak 1.000, tail
+    0.03 s. (PROGRESS for v1.0.0 said "17 checks"; the harness in
+    fact has 16 DSP check() calls - 6 Room + 3 NonLin + 3 Reverse +
+    2 Ambience + 2 Bypass. All of them pass.)
+    New v1.1 checks (12, all PASS): A/B starts on A; uninitialised B
+    starts as a copy and A is auto-kept; switching back restores A
+    and B's edits are auto-kept; switching to B restores its
+    snapshot; state round-trip restores parameters; state round-trip
+    restores A/B slots + active side; v1.0.0-style state (plain APVTS
+    XML, no A/B attributes) loads its values; v1.0.0-style state
+    defaults A/B gracefully; user preset file save / listing / load
+    (identical snapshot) / delete round-trip in a temp directory.
+  - GUI layout re-verified arithmetically (window 680x380, padding
+    16 -> content 648x348, y 16..344): vertical unchanged - title 30
+    + gap 6 + selector row 28 + gap 10 + row A 150 + gap 6 + row B
+    98 = 328, y 16..344; version label y 364..378 below the content.
+    Selector row now: ON toggle 76 from the right; remaining 572 =
+    Program label 64 + gap 6 + combo 170 + gap 12 + Preset label 56
+    + gap 6 + preset combo 182 (was 190) + gap 8 + A/B button 64 =
+    568 <= 572. Row A: Decay 200 + gap 12 + 3 x 145 = 647 <= 648.
+    Row B: 6 x 108 = 648 exactly. No overflow.
+  - SPEC.md updated (v1.1 status, section 3 DSP notes, Mix default
+    100 %, section 7 selector-row budget, pending memo marked
+    applied, new section 10). README.md updated (Mix default,
+    user preset / A/B usage sections, project layout, v1.1.0
+    history entry).
+  - GitHub upload set gains one file vs v1.0.0: Source/
+    ParameterSnapshot.h (14 files total when the upload happens).
+  - 2026-12-03 (later): hardware-style GUI redesign implemented in
+    the v1.1.0 source (user-approved mockup v7 + all three advice
+    items). Editor / look-and-feel only; no DSP changes. GitHub
+    upload / Mac build still NOT done.
+    - Window 680x380 -> 1000x420. Flat near-black (#101011 bg,
+      #19191b panel, #131315 right strip), no decoration.
+    - Header: "RETRO VERB" (white) + "RM" (red #e53224), subtitle
+      "DIGITAL REVERBERATION SYSTEM" small letterspaced grey;
+      right cluster: preset ComboBox (unchanged v1.1 hand-managed
+      menu incl. user presets + Save/Delete), separate A and B
+      buttons (active side styled, follows getActiveABSlot via the
+      timer), on/off TextButton + red LED dot (bypass parameter
+      remains the source of truth).
+    - Program ComboBox replaced by 6 square push-buttons above the
+      display (ambience/room/hall/plate/nonlin/reverse), custom
+      LookAndFeel drawing: LED bar near the top; selected = red LED
+      + one-shade-brighter background (advice 1). Buttons set the
+      program parameter through begin/endChangeGesture, so the
+      50 ms + 50 ms wet fade triggers exactly as before; toggle
+      states are re-synced from the parameter in the timer (preset /
+      A/B driven program changes show up too).
+    - Display: new SevenSegmentDisplay component (in PluginEditor.h)
+      drawing real 7-segment digits from segment patterns, unlit
+      segments at 7 % alpha (advice 3), red-orange #ff421f with a
+      glow pass. 8 columns (Decay, Pre-Delay, filter lo = Low
+      Decay, filter hi = High Decay, Diffusion, Low Cut, High Cut,
+      Width) formatted from the raw parameters (s / ms / x / kHz /
+      % / Hz / kHz / %) and refreshed by the existing 10 Hz timer.
+      Dragging a knob highlights its column (brighter digits +
+      underline) via onDragStart/onDragEnd (advice 2).
+    - Knobs: all 10 attachments unchanged; sliders are now NoTextBox
+      with labels only underneath. Custom HardwareLookAndFeel
+      drawRotarySlider: silver radial-gradient body, dark rim and
+      pointer. 8 uniform 64 px knobs under the display (decay,
+      pre-delay, filter lo, filter hi, diffusion, lo cut, hi cut,
+      width); mix (centred on the display) and output (on the knob
+      row) in the right strip, same style.
+    - Layout verified arithmetically (see SPEC.md section 7 for
+      the full budget): header cluster 418 of 960; buttons
+      6 x 127 + 5 x 10 = 812 = main width; display and knob
+      columns share edges i * 812 / 8 so centres align exactly;
+      knob clearance >= 37 px; vertical buttons 100..150 /
+      display 164..240 / knobs 258..322 / labels 328..346 inside
+      panel content ending 376; version label y 398..412,
+      bottom-right, still from ProjectInfo::versionString.
+    - Local Linux build succeeded (exit 0; only pre-existing
+      warnings). DSP test harness: ALL 28 checks PASSED,
+      thresholds unchanged (the redesign does not touch DSP).

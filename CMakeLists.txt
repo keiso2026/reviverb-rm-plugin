@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 # This must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 
-project(RetroVerbRM VERSION 1.0.0)
+project(RetroVerbRM VERSION 1.1.0)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -52,7 +52,7 @@ target_link_libraries(RetroVerbRM
 # the GitHub workflow does not enable it).
 option(RETRO_VERB_RM_BUILD_TESTS "Build the Retro Verb RM DSP test harness" OFF)
 if(RETRO_VERB_RM_BUILD_TESTS)
-    juce_add_console_app(RetroVerbRMTest PRODUCT_NAME "RetroVerbRMTest" VERSION 1.0.0)
+    juce_add_console_app(RetroVerbRMTest PRODUCT_NAME "RetroVerbRMTest" VERSION 1.1.0)
     juce_generate_juce_header(RetroVerbRMTest)
     target_sources(RetroVerbRMTest PRIVATE
         Test/TestMain.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
@@ -64,7 +64,7 @@ if(RETRO_VERB_RM_BUILD_TESTS)
         JucePlugin_Manufacturer="keiso"
         JucePlugin_ManufacturerCode=0x4b656973
         JucePlugin_PluginCode=0x5256524d
-        JucePlugin_VersionString="1.0.0")
+        JucePlugin_VersionString="1.1.0")
     target_link_libraries(RetroVerbRMTest
         PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
