@@ -192,6 +192,104 @@ int main()
     check (bypassed.finite && bypassed.peak > 0.9 && bypassed.peak < 1.1, "bypass passes the dry impulse at unity");
     check (byTail >= 0.0 && byTail < 0.3, "bypass has no reverb tail");
 
+    // --- v1.1: A/B snapshot save / restore ---
+    {
+        auto rawValue = [] (RetroVerbRmAudioProcessor& p, const char* id)
+        {
+            return p.getValueTreeState().getRawParameterValue (id)->load();
+        };
+        RetroVerbRmAudioProcessor proc;
+        proc.prepareToPlay (sampleRate, 512);
+        setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 1.5f);
+        setParam (proc, RetroVerbRmAudioProcessor::mixParameterID, 55.0f);
+        check (proc.getActiveABSlot() == 0, "A/B starts on slot A");
+        proc.setActiveABSlot (1);
+        check (proc.getActiveABSlot() == 1 && proc.getABSlot (1).initialised
+               && std::abs (proc.getABSlot (1).values.at ("decay") - 1.5f) < 1e-4f
+               && std::abs (proc.getABSlot (0).values.at ("decay") - 1.5f) < 1e-4f
+               && std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 1.5f) < 1e-4f,
+               "A/B: uninitialised B starts as a copy of the current settings, A auto-kept");
+        setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 3.0f); // edit while on B
+        proc.setActiveABSlot (0);
+        check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 1.5f) < 1e-4f
+               && std::abs (proc.getABSlot (1).values.at ("decay") - 3.0f) < 1e-4f,
+               "A/B: switching back restores A, edits on B are auto-kept");
+        proc.setActiveABSlot (1);
+        check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 3.0f) < 1e-4f,
+               "A/B: switching to B restores its snapshot");
+        proc.releaseResources();
+    }
+
+    // --- v1.1: state save / load round-trip, including A/B data ---
+    {
+        auto rawValue = [] (RetroVerbRmAudioProcessor& p, const char* id)
+        {
+            return p.getValueTreeState().getRawParameterValue (id)->load();
+        };
+        RetroVerbRmAudioProcessor p1;
+        p1.prepareToPlay (sampleRate, 512);
+        setParam (p1, RetroVerbRmAudioProcessor::programParameterID, (float) RmReverb::Hall);
+        setParam (p1, RetroVerbRmAudioProcessor::decayParameterID, 2.2f);
+        p1.setActiveABSlot (1); // A kept at 2.2; B starts as a copy
+        setParam (p1, RetroVerbRmAudioProcessor::decayParameterID, 4.0f); // edit on B
+        juce::MemoryBlock stateData;
+        p1.getStateInformation (stateData);
+
+        RetroVerbRmAudioProcessor p2;
+        p2.setStateInformation (stateData.getData(), (int) stateData.getSize());
+        check (std::abs (rawValue (p2, RetroVerbRmAudioProcessor::decayParameterID) - 4.0f) < 1e-3f
+               && std::abs (rawValue (p2, RetroVerbRmAudioProcessor::programParameterID) - (float) RmReverb::Hall) < 1e-4f,
+               "state round-trip restores parameter values");
+        check (p2.getActiveABSlot() == 1
+               && p2.getABSlot (0).initialised && p2.getABSlot (1).initialised
+               && std::abs (p2.getABSlot (0).values.at ("decay") - 2.2f) < 1e-3f
+               && std::abs (p2.getABSlot (1).values.at ("decay") - 4.0f) < 1e-3f,
+               "state round-trip restores A/B slots and the active side");
+
+        // v1.0.0-style state: plain APVTS XML with no A/B attributes.
+        RetroVerbRmAudioProcessor p3;
+        setParam (p3, RetroVerbRmAudioProcessor::decayParameterID, 1.1f);
+        setParam (p3, RetroVerbRmAudioProcessor::mixParameterID, 33.0f);
+        juce::MemoryBlock legacyData;
+        {
+            auto legacyState = p3.getValueTreeState().copyState();
+            std::unique_ptr<juce::XmlElement> xml (legacyState.createXml());
+            p3.copyXmlToBinary (*xml, legacyData);
+        }
+        RetroVerbRmAudioProcessor p4;
+        p4.setStateInformation (legacyData.getData(), (int) legacyData.getSize());
+        check (std::abs (rawValue (p4, RetroVerbRmAudioProcessor::decayParameterID) - 1.1f) < 1e-3f
+               && std::abs (rawValue (p4, RetroVerbRmAudioProcessor::mixParameterID) - 33.0f) < 1e-3f,
+               "v1.0.0-style state (no A/B data) loads its parameter values");
+        check (p4.getActiveABSlot() == 0 && ! p4.getABSlot (0).initialised && ! p4.getABSlot (1).initialised,
+               "v1.0.0-style state defaults A/B gracefully (A active, slots uninitialised)");
+    }
+
+    // --- v1.1: user preset file save / load round-trip (temp directory) ---
+    {
+        const auto tempDir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+            .getChildFile ("RetroVerbRMTest-" + juce::String::toHexString (
+                juce::Random::getSystemRandom().nextInt64()));
+        rvrm::ParameterSnapshot snap;
+        snap.initialised = true;
+        snap.values["decay"] = 1.75f;
+        snap.values["mix"] = 42.0f;
+        snap.values["program"] = 2.0f;
+        check (rvrm::saveUserPreset ("Test Preset", snap, tempDir)
+               && rvrm::userPresetExists ("Test Preset", tempDir),
+               "user preset file saves to a temp directory");
+        check (rvrm::listUserPresetNames (tempDir).contains ("Test Preset"),
+               "user preset appears in the temp directory listing");
+        rvrm::ParameterSnapshot loaded;
+        check (rvrm::loadUserPreset ("Test Preset", loaded, tempDir) && loaded == snap,
+               "user preset file loads back identically");
+        check (rvrm::deleteUserPreset ("Test Preset", tempDir)
+               && ! rvrm::userPresetExists ("Test Preset", tempDir)
+               && ! rvrm::loadUserPreset ("Test Preset", loaded, tempDir),
+               "user preset file deletes and no longer loads");
+        tempDir.deleteRecursively();
+    }
+
     std::printf (failures == 0 ? "ALL TESTS PASSED\n" : "%d TEST(S) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }
