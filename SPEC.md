@@ -1,9 +1,9 @@
 # ReviVerb RM - Specification v1.1
 
 Status: v1.0 confirmed by user on 2026-12-02 ("recommended plan", with
-the product name changed from "Retro Verb RMX16" to "Retro Verb RM" at
-the user's request, because using "RMX16" verbatim in the title was
-judged too close to the original product name). v1.0.0 built and
+the product name shortened at the user's request, because the
+original name quoted the modelled hardware's model name verbatim
+and was judged too close). v1.0.0 built and
 uploaded 2026-12-03. v1.1.0 (section 10) implemented in source on
 2026-12-03 and Mac-built the same day. On 2026-12-03 the user renamed
 the whole series from "Retro Verb" to "ReviVerb" (existing products
@@ -18,9 +18,10 @@ Date: 2026-12-02 (v1.1 additions 2026-12-03)
   called "Retro Verb" until the 2026-12-03 rename)
   - Other members: ReviVerb 224 (code RV24), ReviVerb 480
     (code RV48), ReviVerb QR (code RVQR)
-- Type: Digital reverb effect (AMS RMX16 type). The product name and
-  GUI do not use "AMS" or "RMX16" (trademark); AMS RMX16 is the sonic
-  model only, mentioned only in this internal specification.
+- Type: Digital reverb effect in the style of an early-1980s
+  hardware digital reverb. The original hardware is the sonic
+  model only; its maker and model names appear neither in the
+  product name / GUI nor in the public documentation.
 - Vendor: keiso (internal metadata only. GUI shows the plugin name only)
 - Manufacturer code: Keis (unchanged) / Plugin code: RVRM
 - Formats: VST3 / AU / Standalone, JUCE 8.0.10, GitHub Actions
@@ -36,7 +37,7 @@ Date: 2026-12-02 (v1.1 additions 2026-12-03)
 - Licence: AGPLv3 (LICENSE file and README licence section, same as all
   other keiso plugins)
 
-## 2. What is modelled from the AMS RMX16
+## 2. What is modelled from the original hardware
 - The signature trait is reverb with a *shape*: unlike natural reverbs,
   some programs do not decay exponentially.
   - NonLin: the tail holds roughly level and then cuts off abruptly
@@ -124,10 +125,18 @@ MIDI Learn.
 - Ambience Foley: Ambience / Decay 0.4 s / Mix 40 %
 - Reverse Swell: Reverse / Decay 1.2 s
 - Big Hall 84: Hall / Decay 5.0 s / Low Decay 1.3 x
+- Added in v1.2 (12 factory presets in total): Vocal Plate
+  (Plate / 1.8 s / Pre-Delay 40 ms / Low Cut 150 Hz / High Cut
+  12 kHz), Snare Room (Room / 0.9 s / Pre-Delay 5 ms / Diffusion
+  60 %), Tight Ambience (Ambience / 0.2 s / Width 70 %), Dark Hall
+  (Hall / 3.5 s / High Decay 3 kHz / Low Decay 1.5 x / High Cut
+  8 kHz), Bright Plate (Plate / 2.5 s / High Decay 14 kHz /
+  Low Cut 100 Hz), Long Reverse (Reverse / 2.2 s / Pre-Delay
+  20 ms), Big Gate (NonLin / 0.8 s / Diffusion 90 %)
 
 ## 7. GUI
-- Title: "ReviVerb RM" only (no developer name, no "AMS", no
-  "RMX16"). Header shows "REVIVERB" in white with "RM" in red
+- Title: "ReviVerb RM" only (no developer name, no original
+  maker / model name). Header shows "REVIVERB" in white with "RM" in red
   (#e53224); subtitle "DIGITAL REVERBERATION
   SYSTEM" in small letterspaced grey under the title.
 - v1.0 layout (superseded, see below): 680 x 380, Program ComboBox,
@@ -174,7 +183,10 @@ MIDI Learn.
   - Layout budget (verified arithmetically): outer padding 20 ->
     content 960 wide. Header right cluster 418 (LED 14 + power 52 +
     gap 12 + B 36 + gap 6 + A 36 + gap 14 + preset box 196 + gap 6
-    + preset label 46), title area 542. Panel x 20..980, y 82..394;
+    + preset label 46), title area 542. (v1.2: the preset box is
+    170 wide and an A->B copy button sits between A and B - A 34 +
+    gap 4 + copy 26 + gap 4 + B 34; the cluster still ends at the
+    power button, nothing overflows.) Panel x 20..980, y 82..394;
     content x 38..962 (924) = main 812 + gap 16 + strip 96. Buttons
     6 x 127 + 5 x 10 = 812. Display columns and knob columns share
     the edges i * 812 / 8, so centres align exactly; knob-to-knob
@@ -185,12 +197,13 @@ MIDI Learn.
     centred on x 914. Version label y 398..412. No overflow.
 
 ## 8. Confirmed decisions (2026-12-02)
-1. Name is ReviVerb RM, code RVRM. History: the user first changed
-   the name from "Retro Verb RMX16" to "Retro Verb RM" because using
-   "RMX16" verbatim in the title was judged too close; on 2026-12-03
-   the series name changed from "Retro Verb" to "ReviVerb" (existing
-   products use similar names), giving "ReviVerb RM". "AMS" is not
-   used in the product name / GUI.
+1. Name is ReviVerb RM, code RVRM. History: the user first
+   shortened the name because the original quoted the modelled
+   hardware's model name verbatim and was judged too close; on
+   2026-12-03 the series name changed from "Retro Verb" to
+   "ReviVerb" (existing products use similar names), giving
+   "ReviVerb RM". The original maker / model names are not used
+   in the product name / GUI or the public documentation.
 2. Programs are the 6 listed in section 4 (not the full 18).
 3. No Chorus knob; modulation is internal and minimal only.
 4. No Echo / Delay / Freeze in v1.0.
@@ -280,3 +293,37 @@ Mac-built (build happens on a separate instruction).
   live from the parameters.
 - Main display digits reduced to 80% (height cap 46 -> 36.8 px);
   panel, columns and knob alignment unchanged.
+
+## 12. v1.2.0 (source implemented 2026-12-03, not yet Mac-built)
+- Factory presets 5 -> 12 (see section 6). The user's standing
+  rule is 10+ presets per plugin; RM was below it. Plate, which
+  had no preset at all, gained two.
+- A -> B copy button (480 design, requested via the 480 chat for
+  every plugin with A/B): a small arrow button between A and B.
+  copyABSlotAtoB() folds the live edits into A when A is active
+  (or initialises A from the current settings when unused), then
+  mirrors A into B. The active side and the current sound never
+  change; the copied B persists in the plugin state like any A/B
+  content. Header layout: preset box narrowed 196 -> 170, A/B
+  buttons 34 wide, copy button 26 wide between them; verified
+  arithmetically, no overflow (window stays 1000 x 420).
+- Local Linux build OK; test harness ALL 34 checks PASSED
+  (28 previous + 3 A->B copy semantics + preset count and two
+  preset-application checks), thresholds unchanged.
+- Preset re-selection fix (folded in 2026-12-26, template
+  pattern): the preset trigger is now a plain PresetMenuButton
+  opening the editor's own PopupMenu (factory names read from
+  the preset parameter, so the menu cannot drift - this also
+  fixes presets 6-12 being unselectable and the display clamp
+  at 5, leftovers from the 5-preset era), plus processor-side
+  requestPresetReapply(). Re-selecting the shown preset now
+  re-applies it; dismissing the menu changes nothing; the menu
+  opens on every click. Editor-sequence checks added to the
+  test harness (menu opens repeatedly, re-select restores
+  values, dismiss is a no-op, A/B auto-keep unaffected).
+- Public-text trademark scrub (2026-12-26): README / SPEC /
+  PROGRESS / source comments no longer name the original
+  hardware's maker or model (grep 0 hits); described
+  generically as an early-1980s hardware digital reverb.
+- Build artifact renamed RetroVerbRM-macOS -> ReviVerbRM-macOS
+  (workflow zip name, upload name and path; contents unchanged).

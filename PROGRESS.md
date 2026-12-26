@@ -3,11 +3,11 @@
 - 2026-12-02: v1.0.0 project created at ~/workspace/vst-retro-verb-rm/
   - Vendor keiso, manufacturer Keis, plugin code RVRM, bundle ID
     com.keiso.retroverbrm, JUCE 8.0.10. Product name / GUI title is
-    "Retro Verb RM" only - no "AMS", no "RMX16", no vendor name in the
-    GUI (those words appear only in internal comments, this file, the
-    SPEC and the README's descriptive trademark note).
-  - Spec confirmed by user the same day (name changed from "Retro Verb
-    RMX16" to "Retro Verb RM" at the user's request); spec in SPEC.md.
+    "Retro Verb RM" only - no original maker / model name, no
+    vendor name in the GUI.
+  - Spec confirmed by user the same day (name shortened at the
+    user's request - the original quoted the hardware model name
+    verbatim); spec in SPEC.md.
   - DSP (Source/RmReverb.h, original implementation): shared base of
     tapped early reflections + 4 diffusion allpasses + cross-coupled
     feedback tank with damping (High Decay) and low-band decay scaling
@@ -381,3 +381,80 @@
     ALL 28 checks PASSED, thresholds unchanged. The audit
     measurements above were re-run against the rebuilt objects
     and reproduced identically.
+
+## 2026-12-03 - v1.2.0 source: 12 factory presets + A->B copy button
+- User asked which plugins are below the 10+ preset rule and to
+  top up RM. Factory presets 5 -> 12: Vocal Plate, Snare Room,
+  Tight Ambience, Dark Hall, Bright Plate, Long Reverse, Big
+  Gate (partial-application style, same as the existing five;
+  every Decay value respects its program's clamp range).
+- A->B copy button added per the 480 chat's relayed instruction
+  (480 v1.2 design): arrow button between A and B in the header;
+  copyABSlotAtoB() in the processor; preset box narrowed to fit,
+  header arithmetic re-verified, no overflow.
+- Version bumped to 1.2.0 (v1.1.0 is already released, so new
+  features cannot ship under it). Local Linux build OK (note:
+  /tmp is a 512 MB tmpfs and filled up during LTO; builds now run
+  in ~/workspace/.build-tmp). Test harness: ALL 34 checks PASSED
+  (28 + 3 copy semantics + 3 preset checks), thresholds unchanged.
+- NOT pushed to GitHub, NOT Mac-built - awaiting instruction.
+
+## 2026-12-10 - Pending for next update: preset re-selection fix
+
+- User decision (2026-12-10): port the preset re-selection fix
+  (corrected pattern in ReviDrum V v1.2.2) into this plugin as part of its
+  NEXT update. Do NOT rebuild or release for this fix alone.
+- Defect: re-selecting the currently displayed preset does
+  nothing - the ComboBox suppresses the change notification
+  when the selected id is unchanged, and the processor's
+  preset-apply poll skips unchanged selector values - so after
+  tweaking knobs there is no way to re-apply the shown preset.
+- Fix pattern (CORRECTED 2026-12-10): editor-side plain
+  button trigger (PresetMenuButton -> openPresetMenu() showing
+  the editor's own PopupMenu) plus processor-side
+  requestPresetReapply() honoured by the apply poll, as
+  implemented in ReviDrum V v1.2.2 and now in the shared
+  template (~/workspace/vst-template/, see TEMPLATE-NOTES.md).
+  Do NOT use the earlier v1.2.1 PresetComboBox showPopup()
+  override: it latches JUCE ComboBox's private menuActive
+  flag, so the menu opens only once (user-reported in DAW).
+- Registration only: no source changes, no version bump.
+
+## Pending for next update (recorded 2026-12-11, user request)
+- README install section: Automator folder-action explanation added
+  locally (auto-remove quarantine on copy into VST3/Components).
+  Include README.md in the next GitHub upload/build; no standalone
+  rebuild or upload for this alone.
+
+
+## 元ネタ固有名詞のぼかし（保留・2026-12-13）
+
+- 次回のソース修正・ビルド・GitHub反映のタイミングで、README.md / SPEC.md / PROGRESS.md / ソース・テスト内コメントに残る元ネタ実機の固有名詞を、一般的な表現へぼかすか削除する（ユーザー指示 2026-12-13）。この作業だけのための単独アップロード・単独ビルドはしない。→ 2026-12-26 の v1.2.0 ビルドで実施済み（grep 0件を確認）。
+- 型番だけの表記（オペアンプ型番、テープ型番など）はそのままでよい。ハース効果・Dattorro型のような学術・一般用語も残す。
+- 免責文でメーカー名を挙げる形も対象。製品名・プラグインコード・バンドルID・パラメーターID・保存形式は変えない。
+
+## Pending - at next build (noted 2026-12-14)
+- Rename the build artifact RetroVerbRM-macOS -> ReviVerbRM-macOS (user rule 2026-12-14:
+  renamed plugins' artifact names follow the new product name, past
+  and future; fold into the next build, no standalone rebuild).
+  Edit .github/workflows/build-mac.yml: the ditto zip name, the
+  upload-artifact name, and the artifact path. Also update
+  README/PROGRESS artifact-name mentions if any. Plugin contents
+  unchanged.
+
+## 2026-12-26 - v1.2.0 build: pending items folded in
+- User instructed the Mac build. Folded in all registered
+  pending items: preset re-selection fix (template pattern -
+  PresetMenuButton + editor PopupMenu + requestPresetReapply;
+  factory names now read from the preset parameter, which also
+  fixes presets 6-12 being unselectable and the display clamp
+  at 5 left over from the 5-preset era), public-text trademark
+  scrub (README/SPEC/PROGRESS/source comments, grep 0 hits),
+  artifact rename RetroVerbRM-macOS -> ReviVerbRM-macOS
+  (workflow), README Automator explanation (already local).
+- Local Linux build OK; test harness ALL 41 checks PASSED
+  (34 previous + 7 editor-sequence: menu opens repeatedly,
+  re-select restores values, dismiss is a no-op, A/B auto-keep
+  unaffected), thresholds unchanged. UI capture checked: preset
+  box shows "Init" with chevron, A / > / B row intact, no
+  overflow / overlap / clipped labels, v1.2.0 bottom-right.

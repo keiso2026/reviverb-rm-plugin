@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 # This must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 
-project(RetroVerbRM VERSION 1.1.0)
+project(RetroVerbRM VERSION 1.2.0)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -52,7 +52,7 @@ target_link_libraries(RetroVerbRM
 # the GitHub workflow does not enable it).
 option(RETRO_VERB_RM_BUILD_TESTS "Build the ReviVerb RM DSP test harness" OFF)
 if(RETRO_VERB_RM_BUILD_TESTS)
-    juce_add_console_app(RetroVerbRMTest PRODUCT_NAME "RetroVerbRMTest" VERSION 1.1.0)
+    juce_add_console_app(RetroVerbRMTest PRODUCT_NAME "RetroVerbRMTest" VERSION 1.2.0)
     juce_generate_juce_header(RetroVerbRMTest)
     target_sources(RetroVerbRMTest PRIVATE
         Test/TestMain.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
@@ -64,8 +64,22 @@ if(RETRO_VERB_RM_BUILD_TESTS)
         JucePlugin_Manufacturer="keiso"
         JucePlugin_ManufacturerCode=0x4b656973
         JucePlugin_PluginCode=0x5256524d
-        JucePlugin_VersionString="1.1.0")
+        JucePlugin_VersionString="1.2.0")
     target_link_libraries(RetroVerbRMTest
         PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif()
+
+# UI capture tool (Linux local check): renders the editor without a
+# window frame to ui-capture.png in the project folder. Build with
+# -DRETRO_VERB_RM_BUILD_CAPTURE=ON, run the console app from the project
+# folder, then LOOK at the PNG for overflow / overlap / clipped
+# labels (standing rule, 2026-12-07).
+option(RETRO_VERB_RM_BUILD_CAPTURE "Build the UI capture tool" OFF)
+if(RETRO_VERB_RM_BUILD_CAPTURE)
+    juce_add_console_app(RetroVerbRMCapture PRODUCT_NAME "RetroVerbRMCapture" VERSION 1.2.0)
+    juce_generate_juce_header(RetroVerbRMCapture)
+    target_sources(RetroVerbRMCapture PRIVATE Tools/CaptureMain.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_compile_definitions(RetroVerbRMCapture PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ReviVerb RM" JucePlugin_Desc="Digital reverb" JucePlugin_Manufacturer="keiso" JucePlugin_ManufacturerCode=0x4b656973 JucePlugin_PluginCode=0x5256524d JucePlugin_VersionString="1.2.0")
+    target_link_libraries(RetroVerbRMCapture PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

@@ -1,6 +1,6 @@
 # ReviVerb RM ― デジタルリバーブ
 
-JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）を目指したエフェクトプラグインです。ReviVerb シリーズの1つです。
+JUCE 8 で作った、80年代初期のデジタルリバーブを目指したエフェクトプラグインです。ReviVerb シリーズの1つです。
 
 ## このプラグインについて
 
@@ -30,7 +30,7 @@ JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）
 
 ## 商標について
 
-本プラグインは、クラシックな AMS RMX16 デジタルリバーブに着想を得た**独自の作品**です。AMS と提携・公認の関係はなく、AMS の製品でもありません。製品名・画面には「AMS」「RMX16」を使わず、「RMX16 タイプ」などの表現は音の傾向を説明するための記述的な表現です。
+本プラグインは、80年代初期のデジタルリバーブに着想を得た**独自の作品**です。特定のメーカーと提携・公認の関係はなく、他社の製品でもありません。
 
 ## パラメーター
 
@@ -61,8 +61,15 @@ JUCE 8 で作った、初期のデジタルリバーブ（AMS RMX16 タイプ）
 | Ambience Foley | Program=Ambience / Decay 0.4 秒 / Mix 40 % | 効果音・セリフの空間付け |
 | Reverse Swell | Program=Reverse / Decay 1.2 秒 | 逆再生風の膨らみ |
 | Big Hall 84 | Program=Hall / Decay 5.0 秒 / Low Decay 1.3 倍 | 大きなホール |
+| Vocal Plate | Program=Plate / Decay 1.8 秒 / Pre-Delay 40 ms / Low Cut 150 Hz / High Cut 12 kHz | ボーカル用プレート |
+| Snare Room | Program=Room / Decay 0.9 秒 / Pre-Delay 5 ms / Diffusion 60 % | スネア用ルーム |
+| Tight Ambience | Program=Ambience / Decay 0.2 秒 / Width 70 % | 狭い空間の付け足し |
+| Dark Hall | Program=Hall / Decay 3.5 秒 / Filter Hi 3 kHz / Low Decay 1.5 倍 / High Cut 8 kHz | 暗めのホール |
+| Bright Plate | Program=Plate / Decay 2.5 秒 / Filter Hi 14 kHz / Low Cut 100 Hz | 明るいプレート |
+| Long Reverse | Program=Reverse / Decay 2.2 秒 / Pre-Delay 20 ms | 長めのリバース |
+| Big Gate | Program=NonLin / Decay 0.8 秒 / Diffusion 90 % | 大きめのゲートリバーブ |
 
-- Preset を選んだ後は各ノブは自由に動かせます。別の Preset に切り替えたときにだけ値が再設定されます。
+- Preset を選んだ後は各ノブは自由に動かせます。表示中の Preset をもう一度選ぶと、その Preset の値に戻ります。
 - プロジェクトを読み込んだときに、保存されていたノブ位置がプリセットで上書きされることはありません。
 
 ## ユーザープリセット（v1.1.0〜）
@@ -83,6 +90,7 @@ Preset メニューの下段に、自分の設定を名前を付けて保存で�
 - ボタンを押すともう一方へ切り替わり、その側に保持されていた設定が復元されます
 - まだ何も入っていない側は、切り替え時点の現在の設定のコピーから始まります
 - A/B の内容と選択中の側は DAW のプロジェクト保存にも残ります（v1.0.0 で保存したプロジェクトを読み込んでも壊れません）
+- A と B の間にある「>」ボタン（v1.2.0〜）を押すと、A の内容を B へコピーできます。A を編集中なら現在の設定を取り込んでからコピーし、切り替えや音の変更はしません
 
 ## ライセンス（Licence）
 
@@ -108,7 +116,7 @@ Copyright (C) 2026 keiso
 ### 2. 成果物をダウンロードする
 
 1. Actions タブで完了した実行（run）を開きます
-2. ページ下部の **Artifacts** から `RetroVerbRM-macOS` をダウンロードします（要GitHubログイン）
+2. ページ下部の **Artifacts** から `ReviVerbRM-macOS` をダウンロードします（要GitHubログイン）
 3. zip を展開すると、中に次の2つが入っています
    - `ReviVerb RM.vst3`
    - `ReviVerb RM.component`
@@ -130,6 +138,33 @@ Copyright (C) 2026 keiso
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"ReviVerb RM.vst3"
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"ReviVerb RM.component"
 ```
+
+
+#### 毎回コマンドを入力しなくて済む方法（Automator のフォルダアクション）
+
+一度設定しておくと、プラグインをコピー先フォルダへ入れた時点で隔離属性が自動で外れるので、上のコマンドを毎回入力しなくて済みます。
+
+1. Automator を起動し、新規書類で「フォルダアクション」を選びます
+2. 画面上部で、対象フォルダに `~/Library/Audio/Plug-Ins/VST3` を指定します
+3. 左側のライブラリから「シェルスクリプトを実行」を右側へドラッグします
+4. シェルは `/bin/bash`、**入力の引き渡し方法は「引数として」に変更**します（「stdinへ」のままだとファイル名が渡らず、動きません）
+5. スクリプト欄に次を貼り付けます
+
+```sh
+for f in "$@"
+do
+    case "$f" in
+        *.vst3|*.component)
+            xattr -dr com.apple.quarantine "$f"
+            ;;
+    esac
+done
+```
+
+6. 名前を付けて保存します（例：`VST3検疫解除`）
+7. AU（`.component`）も使う場合は、対象フォルダを `~/Library/Audio/Plug-Ins/Components` にした同じフォルダアクションをもう1つ作ります
+
+注意：このフォルダへ入れた `.vst3` / `.component` は、出所を問わず自動で隔離属性が外れます。自分でビルドしたものや、信頼できる入手先のものだけを入れてください。DAW で認識されないときは、上のコマンドを手動で実行してください。
 
 ### 5. DAW で確認する
 
@@ -156,6 +191,13 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"ReviVerb RM.
 ```
 
 ## 修正履歴
+
+### v1.2.0（2026-12-26）
+
+- 工場プリセットを 5 種 → 12 種に増やしました（Vocal Plate／Snare Room／Tight Ambience／Dark Hall／Bright Plate／Long Reverse／Big Gate を追加。これまでプリセットが無かった Plate にも2種入りました）
+- A/B 比較に「A → B コピー」ボタンを追加しました（A と B の間の「>」ボタン。480 と同仕様）
+- 表示中のプリセットをもう一度選んでも適用されるようにしました（ノブを動かした後に同じプリセットを選び直すと、その値に戻ります）
+- 成果物名を `RetroVerbRM-macOS` → `ReviVerbRM-macOS` に変更しました
 
 ### v1.1.0 の試用を受けた調整（2026-12-03、バージョンは v1.1.0 のまま・ソースのみ）
 
