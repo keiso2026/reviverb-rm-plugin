@@ -146,6 +146,16 @@ RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAud
     // digit height cap drops from 46 px to 36.8 px. The panel and the
     // column alignment with the knobs are unchanged.
     display.setMaxDigitHeight (36.8f);
+    // Unit labels at the bottom-right of each display column
+    // (v1.2.1): decay s, pre-delay ms, lo decay ratio x,
+    // hi decay freq kHz, diffusion %, lo cut Hz, hi cut kHz,
+    // width %.
+    {
+        static const char* columnUnits[8] = { "s", "ms", "x", "kHz",
+                                              "%", "Hz", "kHz", "%" };
+        for (int i = 0; i < 8; ++i)
+            display.setColumnUnit (i, columnUnits[i]);
+    }
     addAndMakeVisible (display);
 
     // Mini readouts for mix / output in the right strip: the same
@@ -156,14 +166,20 @@ RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAud
         readout->setColumnCount (1);
         readout->setMaxDigitHeight (15.0f);
         readout->setLitColour (juce::Colour (0xffc23315));
+        readout->setUnitStyle (9.0f, 4.0f, 2.0f);
         addAndMakeVisible (*readout);
     }
+    mixReadout.setColumnUnit (0, "%");
+    outputReadout.setColumnUnit (0, "dB");
 
     // --- Knobs (labels below only; values live in the display) ---
     setupRotarySlider (decaySlider.slider, decaySlider.label, "decay");
     setupRotarySlider (preDelaySlider.slider, preDelaySlider.label, "pre-delay");
-    setupRotarySlider (lowDecaySlider.slider, lowDecaySlider.label, "filter lo");
-    setupRotarySlider (highDecaySlider.slider, highDecaySlider.label, "filter hi");
+    // v1.2.1: "filter lo / filter hi" renamed - they are not cut
+    // filters (those are lo cut / hi cut below) but the low-band
+    // decay-time ratio and the high-band decay frequency.
+    setupRotarySlider (lowDecaySlider.slider, lowDecaySlider.label, "lo decay ratio");
+    setupRotarySlider (highDecaySlider.slider, highDecaySlider.label, "hi decay freq");
     setupRotarySlider (diffusionSlider.slider, diffusionSlider.label, "diffusion");
     setupRotarySlider (lowCutSlider.slider, lowCutSlider.label, "lo cut");
     setupRotarySlider (highCutSlider.slider, highCutSlider.label, "hi cut");

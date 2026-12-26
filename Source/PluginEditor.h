@@ -76,6 +76,24 @@ public:
         highlightColour = colour;
         repaint();
     }
+    // Small unit label (s / ms / x / kHz / % / Hz / dB) drawn in
+    // grey at the bottom-right corner of its column (v1.2.1, user
+    // request: the bare numbers did not say what they measure).
+    void setColumnUnit (int index, const juce::String& unit)
+    {
+        if (index >= 0 && index < numColumns && units[(size_t) index] != unit)
+        {
+            units[(size_t) index] = unit;
+            repaint();
+        }
+    }
+    void setUnitStyle (float fontSizePx, float insetXPx, float insetYPx)
+    {
+        unitFontSize = fontSizePx;
+        unitInsetX = insetXPx;
+        unitInsetY = insetYPx;
+        repaint();
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -95,7 +113,7 @@ public:
             const float colX = width * (float) i / (float) activeColumns;
             const float colW = width / (float) activeColumns;
             drawColumn (g, juce::Rectangle<float> (colX, 0.0f, colW, bounds.getHeight()),
-                        texts[(size_t) i], i == highlighted);
+                        texts[(size_t) i], units[(size_t) i], i == highlighted);
         }
     }
 
@@ -165,7 +183,7 @@ private:
     }
 
     void drawColumn (juce::Graphics& g, juce::Rectangle<float> column,
-                     const juce::String& text, bool isHighlighted)
+                     const juce::String& text, const juce::String& unit, bool isHighlighted)
     {
         const juce::Colour litColour = isHighlighted ? highlightColour : baseColour;
         // Split the text into glyphs; a '.' belongs to the previous digit.
@@ -179,9 +197,8 @@ private:
             else
                 glyphs.add ({ c, false });
         }
-        if (glyphs.isEmpty())
-            return;
-
+        if (! glyphs.isEmpty())
+        {
         const float digitH = juce::jmin (column.getHeight() * 0.62f, maxDigitHeight);
         const float digitW = digitH * 0.56f;
         const float dotW = digitW * 0.38f;
@@ -206,9 +223,28 @@ private:
             g.fillRoundedRectangle (column.getCentreX() - underlineW * 0.5f,
                                     column.getBottom() - 9.0f, underlineW, 3.0f, 1.5f);
         }
+        }
+
+        // Unit label, bottom-right of the column, drawn last so it
+        // stays readable over the drag underline.
+        if (unit.isNotEmpty())
+        {
+            g.setColour (juce::Colour (0xff9a9da2));
+            g.setFont (juce::FontOptions (unitFontSize));
+            g.drawText (unit,
+                        juce::Rectangle<float> (column.getX(),
+                                                column.getBottom() - unitInsetY - unitFontSize,
+                                                column.getWidth() - unitInsetX,
+                                                unitFontSize),
+                        juce::Justification::centredRight, false);
+        }
     }
 
     std::array<juce::String, numColumns> texts;
+    std::array<juce::String, numColumns> units;
+    float unitFontSize = 11.0f;
+    float unitInsetX = 7.0f;
+    float unitInsetY = 5.0f;
     int highlighted = -1;
     int activeColumns = numColumns;
     float maxDigitHeight = 46.0f;
