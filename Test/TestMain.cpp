@@ -12,6 +12,7 @@
 //    dry-only with no tail.
 #include <JuceHeader.h>
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -220,6 +221,42 @@ int main()
         proc.releaseResources();
     }
 
+    // --- v1.2: A -> B copy button semantics ---
+    {
+        auto rawValue = [] (RetroVerbRmAudioProcessor& p, const char* id)
+        {
+            return p.getValueTreeState().getRawParameterValue (id)->load();
+        };
+        RetroVerbRmAudioProcessor proc;
+        proc.prepareToPlay (sampleRate, 512);
+        setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 2.0f);
+        // Unused A/B: copy initialises A from the current settings,
+        // mirrors it into B, and changes neither side nor sound.
+        proc.copyABSlotAtoB();
+        check (proc.getActiveABSlot() == 0
+               && proc.getABSlot (0).initialised && proc.getABSlot (1).initialised
+               && std::abs (proc.getABSlot (0).values.at ("decay") - 2.0f) < 1e-4f
+               && std::abs (proc.getABSlot (1).values.at ("decay") - 2.0f) < 1e-4f
+               && std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 2.0f) < 1e-4f,
+               "A->B copy: unused A/B initialises A from current, mirrors to B, sound unchanged");
+        // Edit on A, copy again: B follows A's live edits.
+        setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 4.0f);
+        proc.copyABSlotAtoB();
+        check (std::abs (proc.getABSlot (1).values.at ("decay") - 4.0f) < 1e-4f
+               && proc.getActiveABSlot() == 0,
+               "A->B copy: live edits on A are folded in before copying");
+        // On B, copy must NOT fold B's edits into A.
+        proc.setActiveABSlot (1); // applies B (decay 4.0)
+        setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 0.5f); // edit on B
+        proc.copyABSlotAtoB();
+        check (std::abs (proc.getABSlot (0).values.at ("decay") - 4.0f) < 1e-4f
+               && std::abs (proc.getABSlot (1).values.at ("decay") - 4.0f) < 1e-4f
+               && proc.getActiveABSlot() == 1
+               && std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 0.5f) < 1e-4f,
+               "A->B copy: on B, stored A is mirrored without folding B's edits, sound unchanged");
+        proc.releaseResources();
+    }
+
     // --- v1.1: state save / load round-trip, including A/B data ---
     {
         auto rawValue = [] (RetroVerbRmAudioProcessor& p, const char* id)
@@ -265,6 +302,37 @@ int main()
                "v1.0.0-style state defaults A/B gracefully (A active, slots uninitialised)");
     }
 
+    // --- v1.2: factory preset count and application ---
+    {
+        auto rawValue = [] (RetroVerbRmAudioProcessor& p, const char* id)
+        {
+            return p.getValueTreeState().getRawParameterValue (id)->load();
+        };
+        RetroVerbRmAudioProcessor proc;
+        proc.prepareToPlay (sampleRate, 512);
+        auto* presetParam = proc.getValueTreeState().getParameter (
+            RetroVerbRmAudioProcessor::presetParameterID);
+        check (presetParam != nullptr && presetParam->getAllValueStrings().size() == 12,
+               "factory presets: 12 entries");
+        juce::AudioBuffer<float> block (2, 512);
+        juce::MidiBuffer midi;
+        block.clear();
+        proc.processBlock (block, midi); // initialises lastPreset
+        setParam (proc, RetroVerbRmAudioProcessor::presetParameterID, 9.0f); // Bright Plate
+        block.clear();
+        proc.processBlock (block, midi);
+        check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::programParameterID) - 3.0f) < 1e-4f
+               && std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 2.5f) < 1e-3f,
+               "factory preset Bright Plate applies (Plate, Decay 2.5 s)");
+        setParam (proc, RetroVerbRmAudioProcessor::presetParameterID, 11.0f); // Big Gate
+        block.clear();
+        proc.processBlock (block, midi);
+        check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::programParameterID) - 4.0f) < 1e-4f
+               && std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 0.8f) < 1e-3f,
+               "factory preset Big Gate applies (NonLin, Decay 0.8 s)");
+        proc.releaseResources();
+    }
+
     // --- v1.1: user preset file save / load round-trip (temp directory) ---
     {
         const auto tempDir = juce::File::getSpecialLocation (juce::File::tempDirectory)
@@ -288,6 +356,73 @@ int main()
                && ! rvrm::loadUserPreset ("Test Preset", loaded, tempDir),
                "user preset file deletes and no longer loads");
         tempDir.deleteRecursively();
+    }
+
+    // --- v1.2: preset menu re-selection (editor sequence) ---
+    // Drives the exact menu path headlessly via the presenter
+    // hook: select a preset, tweak a knob, re-select the SAME
+    // preset and confirm the values come back; the menu must
+    // open on every click (no latched popup state), and
+    // dismissing it must change nothing.
+    {
+        auto rawValue = [] (RetroVerbRmAudioProcessor& p, const char* id)
+        {
+            return p.getValueTreeState().getRawParameterValue (id)->load();
+        };
+        RetroVerbRmAudioProcessor proc;
+        proc.prepareToPlay (sampleRate, 512);
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        auto* ed = dynamic_cast<RetroVerbRmAudioProcessorEditor*> (editor.get());
+        check (ed != nullptr, "editor created for preset-menu sequence");
+        if (ed != nullptr)
+        {
+            std::function<void (int)> pendingResult;
+            ed->setPresetMenuPresenter (
+                [&pendingResult] (juce::PopupMenu, std::function<void (int)> cb)
+                { pendingResult = std::move (cb); });
+            juce::AudioBuffer<float> block (2, 512);
+            juce::MidiBuffer midi;
+            auto runBlock = [&] { block.clear(); proc.processBlock (block, midi); };
+            runBlock(); // initialises lastPreset
+
+            // Choose Dark Hall (menu id 9 = preset index 8).
+            ed->openPresetMenu();
+            check (ed->getPresetMenuOpenCount() == 1 && pendingResult != nullptr,
+                   "preset menu opens (1st time)");
+            pendingResult (9);
+            runBlock();
+            check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::programParameterID) - 2.0f) < 1e-4f
+                   && std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 3.5f) < 1e-3f,
+                   "menu choice applies Dark Hall (Hall, Decay 3.5 s)");
+
+            // Tweak, then re-select the same preset: values return.
+            setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 0.7f);
+            ed->openPresetMenu();
+            check (ed->getPresetMenuOpenCount() == 2 && pendingResult != nullptr,
+                   "preset menu opens again (2nd time, no latch)");
+            pendingResult (9);
+            runBlock();
+            check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 3.5f) < 1e-3f,
+                   "re-selecting the shown preset re-applies it");
+
+            // Dismiss: nothing changes.
+            setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 1.1f);
+            ed->openPresetMenu();
+            pendingResult (0);
+            runBlock();
+            check (std::abs (rawValue (proc, RetroVerbRmAudioProcessor::decayParameterID) - 1.1f) < 1e-3f,
+                   "dismissing the preset menu changes nothing");
+
+            // A/B edits survive a preset-menu round trip on the
+            // other slot (switching still auto-keeps).
+            proc.setActiveABSlot (1); // B starts as a copy
+            setParam (proc, RetroVerbRmAudioProcessor::decayParameterID, 2.2f);
+            proc.setActiveABSlot (0);
+            check (std::abs (proc.getABSlot (1).values.at ("decay") - 2.2f) < 1e-3f,
+                   "A/B auto-keep still works alongside the preset menu");
+        }
+        editor.reset();
+        proc.releaseResources();
     }
 
     std::printf (failures == 0 ? "ALL TESTS PASSED\n" : "%d TEST(S) FAILED\n", failures);
