@@ -101,7 +101,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout RetroVerbRmAudioProcessor::c
             .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " dB"; })));
     layout.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { presetParameterID, 1 }, "Preset",
-        juce::StringArray { "Init", "80s Drum NonLin", "Ambience Foley", "Reverse Swell", "Big Hall 84" }, 0));
+        juce::StringArray { "Init", "80s Drum NonLin", "Ambience Foley", "Reverse Swell", "Big Hall 84",
+                            "Vocal Plate", "Snare Room", "Tight Ambience", "Dark Hall",
+                            "Bright Plate", "Long Reverse", "Big Gate" }, 0));
     return layout;
 }
 
@@ -178,6 +180,16 @@ void RetroVerbRmAudioProcessor::setActiveABSlot (int slot)
         applyParameterSnapshot (incoming);
 }
 
+void RetroVerbRmAudioProcessor::copyABSlotAtoB()
+{
+    // Fold the live edits into A first when A is the side being
+    // edited (or when A has never been captured); then mirror A
+    // into B. Neither the active slot nor the parameters change.
+    if (activeABSlot == 0 || ! abSlotA.initialised)
+        abSlotA = captureParameterSnapshot();
+    abSlotB = abSlotA;
+}
+
 //==============================================================================
 // User presets (file IO on the message thread; see ParameterSnapshot.h)
 
@@ -198,8 +210,15 @@ bool RetroVerbRmAudioProcessor::loadUserPreset (const juce::String& name)
 void RetroVerbRmAudioProcessor::applyPresetIfChanged()
 {
     const int preset = (int) presetParameter->load();
-    if (lastPreset < 0) { lastPreset = preset; return; }
-    if (preset == lastPreset) return;
+    if (lastPreset < 0) { lastPreset = preset; pendingPresetReapply.exchange (-1); return; }
+    // An explicit re-apply request for the current preset (the
+    // editor's menu re-selection) applies it even though the
+    // preset parameter value itself did not change. A request for
+    // any other index is stale (the parameter moved on) and is
+    // dropped; the normal change path below handles that case,
+    // so a preset is still applied exactly once per change.
+    const bool reapply = pendingPresetReapply.exchange (-1) == preset;
+    if (preset == lastPreset && ! reapply) return;
     lastPreset = preset;
     switch (preset)
     {
@@ -234,6 +253,47 @@ void RetroVerbRmAudioProcessor::applyPresetIfChanged()
             setParameterValue (programParameterID, (float) RmReverb::Hall);
             setParameterValue (decayParameterID, 5.0f);
             setParameterValue (lowDecayParameterID, 1.3f);
+            break;
+        case 5: // Vocal Plate
+            setParameterValue (programParameterID, (float) RmReverb::Plate);
+            setParameterValue (decayParameterID, 1.8f);
+            setParameterValue (preDelayParameterID, 40.0f);
+            setParameterValue (lowCutParameterID, 150.0f);
+            setParameterValue (highCutParameterID, 12000.0f);
+            break;
+        case 6: // Snare Room
+            setParameterValue (programParameterID, (float) RmReverb::Room);
+            setParameterValue (decayParameterID, 0.9f);
+            setParameterValue (preDelayParameterID, 5.0f);
+            setParameterValue (diffusionParameterID, 60.0f);
+            break;
+        case 7: // Tight Ambience
+            setParameterValue (programParameterID, (float) RmReverb::Ambience);
+            setParameterValue (decayParameterID, 0.2f);
+            setParameterValue (widthParameterID, 70.0f);
+            break;
+        case 8: // Dark Hall
+            setParameterValue (programParameterID, (float) RmReverb::Hall);
+            setParameterValue (decayParameterID, 3.5f);
+            setParameterValue (highDecayParameterID, 3000.0f);
+            setParameterValue (lowDecayParameterID, 1.5f);
+            setParameterValue (highCutParameterID, 8000.0f);
+            break;
+        case 9: // Bright Plate
+            setParameterValue (programParameterID, (float) RmReverb::Plate);
+            setParameterValue (decayParameterID, 2.5f);
+            setParameterValue (highDecayParameterID, 14000.0f);
+            setParameterValue (lowCutParameterID, 100.0f);
+            break;
+        case 10: // Long Reverse
+            setParameterValue (programParameterID, (float) RmReverb::Reverse);
+            setParameterValue (decayParameterID, 2.2f);
+            setParameterValue (preDelayParameterID, 20.0f);
+            break;
+        case 11: // Big Gate
+            setParameterValue (programParameterID, (float) RmReverb::NonLin);
+            setParameterValue (decayParameterID, 0.8f);
+            setParameterValue (diffusionParameterID, 90.0f);
             break;
         default:
             break;

@@ -312,6 +312,49 @@ public:
 };
 
 //==============================================================================
+// Preset menu trigger - a plain juce::Button, NOT a ComboBox
+// (v1.2 fix, shared-template pattern). Why: re-selecting the
+// currently shown preset must re-apply it, but a stock ComboBox
+// never fires onChange for an unchanged id. The earlier
+// showPopup() override workaround latched JUCE ComboBox's
+// private menuActive flag, so the menu opened only once. This
+// button carries NO popup state - every click fires onClick,
+// the editor shows its own PopupMenu (which reports EVERY
+// chosen id, including the current preset, and 0 on dismiss),
+// and the processor half (requestPresetReapply()) makes the
+// re-apply land. Keep the two halves together, and do not
+// "simplify" this back into a ComboBox. Painted in the panel's
+// own colours so it sits in the header like the old box did.
+class PresetMenuButton final : public juce::Button
+{
+public:
+    PresetMenuButton() : juce::Button ({}) {}
+    void setDisplayedText (const juce::String& text) { displayedText = text; repaint(); }
+    juce::String getDisplayedText() const { return displayedText; }
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    {
+        auto bounds = getLocalBounds().toFloat();
+        g.setColour (juce::Colour (0xff26272b));
+        g.fillRoundedRectangle (bounds, 3.0f);
+        g.setColour (juce::Colour (0xff3a3b3f));
+        g.drawRoundedRectangle (bounds.reduced (0.5f), 3.0f, 1.0f);
+        const float arrowW = 24.0f;
+        g.setColour (highlighted || down ? juce::Colours::whitesmoke
+                                         : juce::Colour (0xff9a9da2));
+        juce::Path arrow;
+        const float cx = bounds.getRight() - arrowW * 0.5f, cy = bounds.getCentreY();
+        arrow.addTriangle (cx - 5.0f, cy - 3.0f, cx + 5.0f, cy - 3.0f, cx, cy + 4.0f);
+        g.fillPath (arrow);
+        g.setColour (juce::Colours::whitesmoke);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (displayedText, getLocalBounds().withWidth ((int) (bounds.getWidth() - arrowW - 4)).reduced (8, 0),
+                    juce::Justification::centredLeft, true);
+    }
+private:
+    juce::String displayedText;
+};
+
+//==============================================================================
 class RetroVerbRmAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -319,17 +362,36 @@ public:
     ~RetroVerbRmAudioProcessorEditor() override;
     void paint (juce::Graphics& g) override;
     void resized() override;
+    // Applies one preset-menu choice (factory / user / Save /
+    // Delete item id, same ids as the menu carries). Called by
+    // the editor's popup-result handler; public so the test
+    // harness can drive the exact menu path headlessly.
+    void applyPresetMenuChoice (int itemId);
+    // The preset menu path: the trigger button's onClick calls
+    // openPresetMenu() and nothing else (no latched state, so
+    // it works on every click); the async result lands in
+    // handlePresetMenuResult() (0 = dismissed, change nothing).
+    // Public, with a presenter test hook, so the headless
+    // tests can verify the menu opens repeatedly.
+    void openPresetMenu();
+    void handlePresetMenuResult (int result);
+    int getPresetMenuOpenCount() const noexcept { return presetMenuOpenCount; }
+    using PresetMenuPresenter = std::function<void (juce::PopupMenu, std::function<void (int)>)>;
+    void setPresetMenuPresenter (PresetMenuPresenter presenter) { presetMenuPresenter = std::move (presenter); }
 private:
     void timerCallback() override;
     void setupRotarySlider (juce::Slider& slider, juce::Label& label, const juce::String& name);
 
-    // Preset menu (v1.1): one ComboBox holds the factory presets
-    // (IDs 1-5), a separator, the user presets (IDs 1000+, shown as
-    // "User: <name>"), another separator, and the Save / Delete
-    // operations (IDs 9001 / 9002). It is therefore NOT attached to
-    // the preset parameter; selections are handled in code.
+    // Preset menu (v1.1, reworked v1.2): the editor's own
+    // PopupMenu holds the factory presets (IDs 1..N, names read
+    // from the preset parameter), a separator, the user presets
+    // (IDs 1000+, shown as "User: <name>"), another separator,
+    // and the Save / Delete operations (IDs 9001 / 9002). The
+    // trigger is a PresetMenuButton, NOT attached to the preset
+    // parameter; selections are handled in code.
     void rebuildPresetMenu();
-    void restorePresetSelection();
+    int currentPresetMenuId();
+    void refreshPresetSelectionDisplay();
     void showSaveUserPresetDialog();
     void confirmOverwriteUserPreset (const juce::String& name);
     void showDeleteUserPresetMenu();
@@ -349,8 +411,12 @@ private:
     HardwareLookAndFeel hardwareLookAndFeel;
 
     juce::Label titleLabel, titleRmLabel, subtitleLabel, presetLabel, versionLabel;
-    juce::ComboBox presetBox;
+    PresetMenuButton presetBox;
+    int displayedPresetId = 0;
+    int presetMenuOpenCount = 0;
+    PresetMenuPresenter presetMenuPresenter;
     juce::TextButton abButtonA { "A" }, abButtonB { "B" };
+    juce::TextButton abCopyButton { ">" }; // ASCII ">" (U+2192 arrow clipped to "..." in Studio One)
     juce::TextButton powerButton { "on/off" };
     LedDot powerLed;
     std::array<juce::TextButton, 6> programButtons;
@@ -358,6 +424,7 @@ private:
     SevenSegmentDisplay mixReadout, outputReadout; // right-strip mini readouts
     int lastKnownABSlot = -1;
     juce::StringArray userPresetNames;
+    juce::StringArray factoryPresetNames; // read from the preset parameter
     juce::String loadedUserPresetName; // empty when a factory preset is shown
     std::unique_ptr<juce::AlertWindow> alertWindow;
     struct SliderWithLabel { juce::Slider slider; juce::Label label; };

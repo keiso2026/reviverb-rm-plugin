@@ -84,42 +84,18 @@ RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAud
     presetLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (presetLabel);
 
-    presetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff26272b));
-    presetBox.setColour (juce::ComboBox::textColourId, juce::Colours::whitesmoke);
-    presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
-    presetBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3a3b3f));
+    // Factory preset names come from the preset parameter itself,
+    // so the menu can never drift from the processor's list.
+    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (
+            apvts.getParameter (RetroVerbRmAudioProcessor::presetParameterID)))
+        factoryPresetNames = choice->choices;
     addAndMakeVisible (presetBox);
     rebuildPresetMenu();
-    presetBox.onChange = [this]
-    {
-        const int id = presetBox.getSelectedId();
-        if (id >= 1 && id <= 5)
-        {
-            loadedUserPresetName.clear();
-            if (auto* param = audioProcessor.getValueTreeState().getParameter (RetroVerbRmAudioProcessor::presetParameterID))
-            {
-                param->beginChangeGesture();
-                param->setValueNotifyingHost (param->convertTo0to1 ((float) (id - 1)));
-                param->endChangeGesture();
-            }
-        }
-        else if (id >= firstUserPresetItemId && id - firstUserPresetItemId < userPresetNames.size())
-        {
-            const auto name = userPresetNames[id - firstUserPresetItemId];
-            if (audioProcessor.loadUserPreset (name))
-                loadedUserPresetName = name;
-            else
-                rebuildPresetMenu(); // file vanished; refresh the list
-        }
-        else if (id == saveUserPresetItemId)
-        {
-            showSaveUserPresetDialog();
-        }
-        else if (id == deleteUserPresetItemId)
-        {
-            showDeleteUserPresetMenu();
-        }
-    };
+    // The preset trigger is a plain button (see PresetMenuButton
+    // in the header): onClick -> openPresetMenu(), no latched
+    // popup state anywhere, so the menu opens on every click and
+    // re-selecting the shown preset re-applies it.
+    presetBox.onClick = [this] { openPresetMenu(); };
 
     // A/B comparison (v1.1): two buttons, one per slot; switching
     // auto-keeps the outgoing side's edits (processor semantics).
@@ -131,6 +107,14 @@ RetroVerbRmAudioProcessorEditor::RetroVerbRmAudioProcessorEditor (RetroVerbRmAud
     abButtonA.onClick = [this] { audioProcessor.setActiveABSlot (0); updateABButtons(); };
     abButtonB.onClick = [this] { audioProcessor.setActiveABSlot (1); updateABButtons(); };
     updateABButtons();
+
+    // A -> B copy (v1.2): mirrors A into B without switching sides
+    // or changing the current sound.
+    abCopyButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff26272b));
+    abCopyButton.setColour (juce::TextButton::textColourOffId, juce::Colour (0xff9a9da2));
+    abCopyButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff9a9da2));
+    abCopyButton.onClick = [this] { audioProcessor.copyABSlotAtoB(); };
+    addAndMakeVisible (abCopyButton);
 
     // On/off: a small button plus the red LED dot. The bypass
     // parameter stays the single source of truth (false = ON).
@@ -322,44 +306,118 @@ void RetroVerbRmAudioProcessorEditor::updateDisplayValues()
 //==============================================================================
 // Preset menu: factory presets + user presets + Save / Delete (v1.1)
 
-void RetroVerbRmAudioProcessorEditor::rebuildPresetMenu()
+void RetroVerbRmAudioProcessorEditor::openPresetMenu()
 {
-    userPresetNames = audioProcessor.getUserPresetNames();
-
-    presetBox.clear (juce::dontSendNotification);
-    presetBox.addItem ("Init", 1);
-    presetBox.addItem ("80s Drum NonLin", 2);
-    presetBox.addItem ("Ambience Foley", 3);
-    presetBox.addItem ("Reverse Swell", 4);
-    presetBox.addItem ("Big Hall 84", 5);
-    if (userPresetNames.size() > 0)
+    // The editor's own preset menu, with the currently shown
+    // item ticked. A PopupMenu reports every chosen id -
+    // including the currently shown preset - and reports 0 when
+    // dismissed, so re-selecting applies and cancelling changes
+    // nothing. Reached from a plain button click with no
+    // ComboBox menuActive latch in between (see the header), so
+    // it runs on every click, indefinitely.
+    juce::PopupMenu menu;
+    const int currentId = currentPresetMenuId();
+    for (int i = 0; i < factoryPresetNames.size(); ++i)
+        menu.addItem (i + 1, factoryPresetNames[i], true, currentId == i + 1);
+    if (! userPresetNames.isEmpty())
     {
-        presetBox.addSeparator();
+        menu.addSeparator();
+        menu.addSectionHeader ("User Presets");
         for (int i = 0; i < userPresetNames.size(); ++i)
-            presetBox.addItem ("User: " + userPresetNames[i], firstUserPresetItemId + i);
+            menu.addItem (firstUserPresetItemId + i, "User: " + userPresetNames[i],
+                          true, currentId == firstUserPresetItemId + i);
     }
-    presetBox.addSeparator();
-    presetBox.addItem ("Save as User Preset...", saveUserPresetItemId);
-    presetBox.addItem ("Delete User Preset...", deleteUserPresetItemId);
-    presetBox.setItemEnabled (deleteUserPresetItemId, userPresetNames.size() > 0);
-
-    restorePresetSelection();
+    menu.addSeparator();
+    menu.addItem (saveUserPresetItemId, "Save as User Preset...");
+    menu.addItem (deleteUserPresetItemId, "Delete User Preset...",
+                  userPresetNames.size() > 0);
+    ++presetMenuOpenCount;
+    juce::Component::SafePointer<RetroVerbRmAudioProcessorEditor> safeThis (this);
+    auto callback = [safeThis] (int result)
+    {
+        if (auto* self = safeThis.getComponent())
+            self->handlePresetMenuResult (result);
+    };
+    if (presetMenuPresenter != nullptr)
+        presetMenuPresenter (menu, callback);   // test hook only
+    else
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetBox), callback);
 }
 
-void RetroVerbRmAudioProcessorEditor::restorePresetSelection()
+void RetroVerbRmAudioProcessorEditor::handlePresetMenuResult (int result)
 {
-    const int userIndex = userPresetNames.indexOf (loadedUserPresetName);
-    if (loadedUserPresetName.isNotEmpty() && userIndex >= 0)
-    {
-        presetBox.setSelectedId (firstUserPresetItemId + userIndex, juce::dontSendNotification);
-    }
-    else
+    if (result == 0) return;   // dismissed: change nothing
+    displayedPresetId = result;
+    applyPresetMenuChoice (result);
+    refreshPresetSelectionDisplay();
+}
+
+void RetroVerbRmAudioProcessorEditor::applyPresetMenuChoice (int id)
+{
+    if (id >= 1 && id <= factoryPresetNames.size())
     {
         loadedUserPresetName.clear();
-        const int factoryIndex = (int) audioProcessor.getValueTreeState()
-            .getRawParameterValue (RetroVerbRmAudioProcessor::presetParameterID)->load();
-        presetBox.setSelectedId (juce::jlimit (0, 4, factoryIndex) + 1, juce::dontSendNotification);
+        if (auto* param = audioProcessor.getValueTreeState().getParameter (
+                RetroVerbRmAudioProcessor::presetParameterID))
+        {
+            param->beginChangeGesture();
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) (id - 1)));
+            param->endChangeGesture();
+            // Matters when this preset was already current:
+            // setting the parameter changed nothing, so the
+            // processor's change poll would never re-apply it.
+            // When the value DID change, the request is harmless -
+            // the poll applies the preset exactly once either way.
+            audioProcessor.requestPresetReapply (id - 1);
+        }
+        return;
     }
+    if (id >= firstUserPresetItemId && id - firstUserPresetItemId < userPresetNames.size())
+    {
+        const auto name = userPresetNames[id - firstUserPresetItemId];
+        if (audioProcessor.loadUserPreset (name))
+            loadedUserPresetName = name;
+        else
+            rebuildPresetMenu(); // file vanished; refresh the list
+        refreshPresetSelectionDisplay();
+        return;
+    }
+    if (id == saveUserPresetItemId) { showSaveUserPresetDialog(); return; }
+    if (id == deleteUserPresetItemId) { showDeleteUserPresetMenu(); return; }
+}
+
+int RetroVerbRmAudioProcessorEditor::currentPresetMenuId()
+{
+    if (loadedUserPresetName.isNotEmpty())
+    {
+        const int idx = userPresetNames.indexOf (loadedUserPresetName);
+        if (idx >= 0) return firstUserPresetItemId + idx;
+        loadedUserPresetName.clear();
+    }
+    const int fi = (int) audioProcessor.getValueTreeState()
+        .getRawParameterValue (RetroVerbRmAudioProcessor::presetParameterID)->load();
+    return juce::jlimit (0, factoryPresetNames.size() - 1, fi) + 1;
+}
+
+void RetroVerbRmAudioProcessorEditor::rebuildPresetMenu()
+{
+    // The menu items live only in openPresetMenu()'s PopupMenu
+    // (the trigger button holds no item list), so rebuilding
+    // just refreshes the names and the display.
+    userPresetNames = audioProcessor.getUserPresetNames();
+    refreshPresetSelectionDisplay();
+}
+
+void RetroVerbRmAudioProcessorEditor::refreshPresetSelectionDisplay()
+{
+    displayedPresetId = currentPresetMenuId();
+    juce::String text;
+    if (displayedPresetId >= firstUserPresetItemId
+        && displayedPresetId < firstUserPresetItemId + userPresetNames.size())
+        text = "User: " + userPresetNames[displayedPresetId - firstUserPresetItemId];
+    else if (displayedPresetId >= 1 && displayedPresetId <= factoryPresetNames.size())
+        text = factoryPresetNames[displayedPresetId - 1];
+    presetBox.setDisplayedText (text);
 }
 
 void RetroVerbRmAudioProcessorEditor::showSaveUserPresetDialog()
@@ -386,11 +444,11 @@ void RetroVerbRmAudioProcessorEditor::showSaveUserPresetDialog()
                     rebuildPresetMenu();
                 }
                 else
-                    restorePresetSelection();
+                    refreshPresetSelectionDisplay();
             }
             else
             {
-                restorePresetSelection();
+                refreshPresetSelectionDisplay();
             }
         }), false);
 }
@@ -415,7 +473,7 @@ void RetroVerbRmAudioProcessorEditor::confirmOverwriteUserPreset (const juce::St
             }
             else
             {
-                restorePresetSelection();
+                refreshPresetSelectionDisplay();
             }
         }), false);
 }
@@ -425,7 +483,7 @@ void RetroVerbRmAudioProcessorEditor::showDeleteUserPresetMenu()
     const auto names = audioProcessor.getUserPresetNames();
     if (names.size() == 0)
     {
-        restorePresetSelection();
+        refreshPresetSelectionDisplay();
         return;
     }
     juce::PopupMenu menu;
@@ -438,7 +496,7 @@ void RetroVerbRmAudioProcessorEditor::showDeleteUserPresetMenu()
                 && result - firstUserPresetItemId < names.size())
                 confirmDeleteUserPreset (names[result - firstUserPresetItemId]);
             else
-                restorePresetSelection();
+                refreshPresetSelectionDisplay();
         });
 }
 
@@ -464,7 +522,7 @@ void RetroVerbRmAudioProcessorEditor::confirmDeleteUserPreset (const juce::Strin
             }
             else
             {
-                restorePresetSelection();
+                refreshPresetSelectionDisplay();
             }
         }), false);
 }
@@ -474,6 +532,8 @@ void RetroVerbRmAudioProcessorEditor::timerCallback()
     const bool effectOn = audioProcessor.getValueTreeState()
         .getRawParameterValue (RetroVerbRmAudioProcessor::bypassParameterID)->load() < 0.5f;
     powerLed.setLit (effectOn);
+    if (loadedUserPresetName.isEmpty())
+        refreshPresetSelectionDisplay();
     updateABButtons();
     updateProgramButtons();
     updateDisplayValues();
@@ -495,9 +555,10 @@ void RetroVerbRmAudioProcessorEditor::resized()
     titleRmLabel.setBounds (170, 18, 64, 36);
     subtitleLabel.setBounds (21, 54, 320, 14);
     presetLabel.setBounds (556, 30, 46, 28);
-    presetBox.setBounds (608, 30, 196, 28);
-    abButtonA.setBounds (818, 30, 36, 28);
-    abButtonB.setBounds (860, 30, 36, 28);
+    presetBox.setBounds (608, 30, 170, 28);
+    abButtonA.setBounds (786, 30, 34, 28);
+    abCopyButton.setBounds (824, 30, 28, 28);
+    abButtonB.setBounds (854, 30, 34, 28);
     powerButton.setBounds (908, 30, 52, 28);
     powerLed.setBounds (966, 37, 14, 14);
 

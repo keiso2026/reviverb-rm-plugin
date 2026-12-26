@@ -4,7 +4,8 @@
 #include <vector>
 
 // RmReverb - digital reverb in the style of the classic early-1980s
-// AMS RMX16 (sonic model only; no affiliation). Original implementation.
+// Early-1980s hardware digital reverb (sonic model only; no
+// affiliation). Original implementation.
 //
 // Structure (shared base, program-dependent behaviour per SPEC.md):
 //   input -> one-pole bandwidth limit -> tapped early-reflection line

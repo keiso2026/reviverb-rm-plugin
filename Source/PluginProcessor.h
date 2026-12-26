@@ -3,8 +3,9 @@
 #include "RmReverb.h"
 #include "ParameterSnapshot.h"
 
-// ReviVerb RM - digital reverb in the style of the classic AMS RMX16
-// (sonic model only; the product name / GUI use neither "AMS" nor "RMX16").
+// ReviVerb RM - digital reverb in the style of a classic
+// early-1980s hardware unit (sonic model only; the product
+// name / GUI use neither the maker's nor the model's name).
 // Parameters (APVTS):
 //  bypass    bool, false=ON. ~40 ms crossfade, DSP always runs.
 //  program   choice Ambience/Room/Hall/Plate/NonLin/Reverse, default Room.
@@ -23,7 +24,9 @@
 //            inserts. Was 30 in v1.0.0).
 //  output    -24..+12 dB, default 0.
 //  preset    choice Init/80s Drum NonLin/Ambience Foley/Reverse Swell/
-//            Big Hall 84. Changing it sets program + listed parameters
+//            Big Hall 84/Vocal Plate/Snare Room/Tight Ambience/Dark Hall/
+//            Bright Plate/Long Reverse/Big Gate (12 factory presets since
+//            v1.2). Changing it sets program + listed parameters
 //            (lastPreset pattern, never applied on state load).
 // User presets (v1.1): named snapshots saved as JSON files, shown in
 //            the editor's preset menu as "User: <name>" (see
@@ -68,6 +71,11 @@ public:
     // current settings, an initialised one is applied.
     int getActiveABSlot() const { return activeABSlot; }
     void setActiveABSlot (int slot);
+    // Copies A into B (v1.2, same design as ReviVerb 480). When A is
+    // the active side, the current edits are folded into A first; when
+    // neither slot has been used yet, A starts from the current
+    // settings. The active side and the current sound do not change.
+    void copyABSlotAtoB();
     const rvrm::ParameterSnapshot& getABSlot (int slot) const
     { return slot == 1 ? abSlotB : abSlotA; }
 
@@ -77,6 +85,16 @@ public:
     bool saveUserPreset (const juce::String& name);
     bool loadUserPreset (const juce::String& name);
     bool deleteUserPreset (const juce::String& name) { return rvrm::deleteUserPreset (name); }
+
+    // GUI preset-menu re-selection (v1.2 fix, template pattern):
+    // choosing the factory preset that is ALREADY current changes
+    // no parameter value, so the processBlock change poll
+    // (applyPresetIfChanged) would never re-apply it. The editor
+    // calls this right after setting the preset parameter from the
+    // menu; the next processBlock then applies that preset once
+    // more. Keep together with the editor half (PresetMenuButton +
+    // the editor's own PopupMenu).
+    void requestPresetReapply (int index) { pendingPresetReapply.store (index); }
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static constexpr const char* bypassParameterID    = "bypass";
     static constexpr const char* programParameterID   = "program";
@@ -109,6 +127,9 @@ private:
     std::atomic<float>* outputParameter = nullptr;
     std::atomic<float>* presetParameter = nullptr;
     int lastPreset = -1;
+    // Editor-requested re-application of the current factory
+    // preset; consumed by applyPresetIfChanged(). -1 = none.
+    std::atomic<int> pendingPresetReapply { -1 };
 
     // A/B slots (message-thread owned; the audio thread never reads
     // them - switching applies values through the parameters).
