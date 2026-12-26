@@ -192,6 +192,11 @@ done
 
 ## 修正履歴
 
+### v1.2.1（2026-12-26）
+
+- ディスプレイの数字に単位表示を追加しました（各列の右下に小さく s／ms／x／kHz／%／Hz、mix は %、output は dB）
+- ノブのラベル「filter lo／filter hi」を「lo decay ratio／hi decay freq」に変更しました（カットフィルターではなく、低音域の残響時間の倍率と高音域の減衰周波数であることを明示）
+
 ### v1.2.0（2026-12-26）
 
 - 工場プリセットを 5 種 → 12 種に増やしました（Vocal Plate／Snare Room／Tight Ambience／Dark Hall／Bright Plate／Long Reverse／Big Gate を追加。これまでプリセットが無かった Plate にも2種入りました）

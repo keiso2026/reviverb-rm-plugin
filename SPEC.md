@@ -159,23 +159,30 @@ MIDI Learn.
   - Display: dark red-black inset panel, 8 value columns drawn as
     real 7-segment LED digits (custom component; unlit segments
     faintly visible - advice 3), red-orange with a subtle glow.
-    Columns: Decay, Pre-Delay, Low Decay (filter lo), High Decay
-    (filter hi), Diffusion, Low Cut, High Cut, Width - each centred
-    exactly over its knob. While a knob is dragged, its column is
-    brighter and underlined (advice 2, via drag start/end).
+    Columns: Decay, Pre-Delay, Low Decay (lo decay ratio), High
+    Decay (hi decay freq), Diffusion, Low Cut, High Cut, Width -
+    each centred exactly over its knob. While a knob is dragged,
+    its column is brighter and underlined (advice 2, via drag
+    start/end). v1.2.1: each column also shows its unit in small
+    grey text at the column's bottom-right (s / ms / x / kHz / % /
+    Hz / kHz / %; the user found the bare numbers unclear), and
+    the knob labels "filter lo / filter hi" were renamed to
+    "lo decay ratio / hi decay freq" (they are not cut filters).
     Digit height is capped at 36.8 px (80% of the original 46 px
     cap; the user found the original digits too large - section 11).
     Panel size and column alignment are unchanged.
   - Knobs: 8 uniform small (64 px) silver knobs (custom LookAndFeel
     radial-gradient body, dark pointer), labels ONLY under the
-    knobs (decay, pre-delay, filter lo, filter hi, diffusion,
-    lo cut, hi cut, width); no text boxes, no display labels.
+    knobs (decay, pre-delay, lo decay ratio, hi decay freq,
+    diffusion, lo cut, hi cut, width); no text boxes, no display
+    labels beyond the unit marks above.
   - Right strip (#131315): mix knob centred on the display height,
     output knob aligned with the knob row; same silver style,
     labels under (mix, output). Each also has a mini 7-segment
     readout (same component, one column, ~12 px digits in a dimmer
     red #c23315; Mix as an integer %, Output in dB with one
-    decimal): above the mix knob (y 142..162) and below the output
+    decimal; v1.2.1 adds the % / dB unit at each readout's
+    bottom-right): above the mix knob (y 142..162) and below the output
     label (y 350..370) - the band between the two groups holds the
     mix label, so no readout fits there (section 11).
   - Version label: small grey, bottom-right, from the project

@@ -458,3 +458,29 @@
   unaffected), thresholds unchanged. UI capture checked: preset
   box shows "Init" with chevron, A / > / B row intact, no
   overflow / overlap / clipped labels, v1.2.0 bottom-right.
+- GitHub: 13 files uploaded via browser in 4 folder commits
+  (ddcd082 root / 5abc1df Source / f7a9271 Test / 5b38ad7
+  workflow; LICENSE identical so no diff). Actions Run #14
+  SUCCESS (11m 3s total, build job 8m 26s):
+  https://github.com/keiso2026/reviverb-rm-plugin/actions/runs/51885669089
+  Artifact ReviVerbRM-macOS 12.6 MB. vtool minos displayed for
+  VST3 / AU / Standalone: Intel 10.13 / Apple Silicon 11.0 -
+  verified. DAW check pending.
+
+## v1.2.1 source (2026-12-26, unbuilt)
+- User asked for units on the numeric display (bare numbers did not
+  say what they measure) and picked mockup A: small grey unit at
+  the bottom-right of each display column (s / ms / x / kHz / % /
+  Hz / kHz / %), % in the mix readout, dB in the output readout.
+  SevenSegmentDisplay gained setColumnUnit / setUnitStyle; unit is
+  drawn last so it stays readable over the drag underline.
+- Knob labels "filter lo / filter hi" renamed to
+  "lo decay ratio / hi decay freq" (user pointed out they read as
+  cut filters; ratio = low-band decay-time multiplier, freq =
+  high-band decay frequency). Parameter IDs/names unchanged.
+- Version 1.2.1 (CMakeLists + test/capture version strings).
+  SPEC/README updated. Local Linux build OK, tests ALL PASSED
+  (41 checks), UI capture checked (units/labels/version, no
+  overflow or overlap). Note: the capture tool does not truncate
+  an existing ui-capture.png - delete it before re-running or the
+  old image survives. Mac build not yet instructed.
